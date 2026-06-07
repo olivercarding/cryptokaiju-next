@@ -1,0 +1,41 @@
+/* ============================================================================
+   CryptoKaiju design system — tokens.
+   Scoped to .ck so the new system is OPT-IN: pages adopt it by wrapping in
+   `.ck` (+ the font variables from src/lib/ui/fonts.ts). Existing pages are
+   untouched until they are rebuilt on this system.
+
+   Palette: neutral off-white + off-black + hot-pink pop + brand navy.
+   (Deliberately NOT a warm-cream / brass "premium-consumer" palette.)
+   ========================================================================== */
+.ck {
+  --k-paper: #f6f6f4;        /* neutral off-white page */
+  --k-surface: #ffffff;      /* cards / panels */
+  --k-ink: #18181b;          /* off-black text (not pure #000) */
+  --k-ink-soft: #57575e;     /* neutral grey secondary text */
+  --k-line: #e6e5e1;         /* hairline / borders */
+
+  --k-pink: #e8004f;         /* functional pink — AA-safe (4.62:1 on white) */
+  --k-pink-bright: #ff005c;  /* true brand pink — logo + large display only */
+  --k-pink-soft: #ffe6ee;
+  --k-navy: #1b2150;         /* brand navy — bold blocks / secondary actions */
+
+  --k-radius: 4px;           /* one locked corner radius */
+
+  background-color: var(--k-paper);
+  color: var(--k-ink);
+  font-family: var(--font-plex), system-ui, sans-serif;
+}
+
+.ck .k-display {
+  font-family: var(--font-bricolage), "Helvetica Neue", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+.ck .k-mono { font-family: var(--font-plex-mono), ui-monospace, monospace; }
+
+.ck :where(a, button) {
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ck * { transition: none !important; }
+}
