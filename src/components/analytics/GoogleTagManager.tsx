@@ -1,8 +1,12 @@
 // src/components/analytics/GoogleTagManager.tsx
+// Loads the tag container only after the visitor has accepted cookies. Until
+// then nothing is requested from Google. Must sit inside <ConsentProvider>.
 'use client'
 
 import { useEffect } from 'react'
 import Script from 'next/script'
+import { useConsent } from '@/components/consent/ConsentProvider'
+import { consentModeSignals } from '@/lib/consent'
 
 interface GTMProps {
   gtmId: string
@@ -10,23 +14,36 @@ interface GTMProps {
 
 declare global {
   interface Window {
-    dataLayer: any[]
-    gtag: (...args: any[]) => void
+    dataLayer?: unknown[]
+    gtag?: (...args: unknown[]) => void
   }
 }
 
-export function GoogleTagManager({ gtmId }: GTMProps) {
-  useEffect(() => {
-    // Initialize dataLayer if it doesn't exist
-    window.dataLayer = window.dataLayer || []
-  }, [])
+const GTM_ID_FORMAT = /^GTM-[A-Z0-9]+$/
 
+export function GoogleTagManager({ gtmId }: GTMProps) {
+  const { choice } = useConsent()
+
+  // If the container is already running and the choice changes (for example
+  // in another tab), tell it straight away.
+  useEffect(() => {
+    if (typeof window.gtag === 'function') window.gtag('consent', 'update', consentModeSignals(choice))
+  }, [choice])
+
+  if (choice !== 'granted' || !GTM_ID_FORMAT.test(gtmId)) return null
+
+  // Consent Mode: everything starts denied, then the visitor's choice is
+  // applied, and only then is the container requested.
   return (
     <Script
       id="gtm-script"
       strategy="afterInteractive"
       dangerouslySetInnerHTML={{
         __html: `
+          window.dataLayer = window.dataLayer || [];
+          window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+          window.gtag('consent', 'default', ${JSON.stringify(consentModeSignals(null))});
+          window.gtag('consent', 'update', ${JSON.stringify(consentModeSignals('granted'))});
           (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
           new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
           j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
@@ -36,27 +53,4 @@ export function GoogleTagManager({ gtmId }: GTMProps) {
       }}
     />
   )
-}
-
-export function GoogleTagManagerNoScript({ gtmId }: GTMProps) {
-  return (
-    <noscript>
-      <iframe
-        src={`https://www.googletagmanager.com/ns.html?id=${gtmId}`}
-        height="0"
-        width="0"
-        style={{ display: 'none', visibility: 'hidden' }}
-      />
-    </noscript>
-  )
-}
-
-// Simple event tracking function for custom events
-export const gtmEvent = (eventName: string, parameters?: Record<string, any>) => {
-  if (typeof window !== 'undefined' && window.dataLayer) {
-    window.dataLayer.push({
-      event: eventName,
-      ...parameters,
-    })
-  }
 }

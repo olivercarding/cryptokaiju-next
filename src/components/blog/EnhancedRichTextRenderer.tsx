@@ -221,7 +221,8 @@ function VideoEmbedBlock({ video }: { video: VideoEmbed }) {
   const vimeoId = getVimeoVideoId(videoUrl)
 
   if (youtubeId) {
-    embedUrl = `https://www.youtube.com/embed/${youtubeId}${autoplay ? '?autoplay=1' : ''}`
+    // The no-cookie player sets nothing until the visitor presses play.
+    embedUrl = `https://www.youtube-nocookie.com/embed/${youtubeId}${autoplay ? '?autoplay=1' : ''}`
   } else if (vimeoId) {
     embedUrl = `https://player.vimeo.com/video/${vimeoId}${autoplay ? '?autoplay=1' : ''}`
   }

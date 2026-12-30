@@ -7,10 +7,8 @@ import { thirdwebClient } from '@/lib/thirdweb'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { Analytics } from '@vercel/analytics/react'
 import Footer from '@/components/layout/Footer'
-import {
-  GoogleTagManager,
-  GoogleTagManagerNoScript,
-} from '@/components/analytics/GoogleTagManager'
+import { GoogleTagManager } from '@/components/analytics/GoogleTagManager'
+import { ConsentProvider } from '@/components/consent/ConsentProvider'
 import {
   organizationSchema,
   websiteSchema,
@@ -105,9 +103,6 @@ export default function RootLayout({
   return (
     <html lang="en" className={openSans.variable}>
       <head>
-        {/* Google Tag Manager */}
-        <GoogleTagManager gtmId={GTM_ID} />
-
         {/* Structured-data */}
         <script
           type="application/ld+json"
@@ -132,22 +127,24 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
 
         {/* Preconnects */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://cryptokaiju.mypinata.cloud" />
         <link rel="preconnect" href="https://api.opensea.io" />
-        <link rel="preconnect" href="https://www.googletagmanager.com" />
-        <link rel="preconnect" href="https://www.google-analytics.com" />
       </head>
 
       <body>
-        {/* Google Tag Manager (noscript) */}
-        <GoogleTagManagerNoScript gtmId={GTM_ID} />
-
         {/* Thirdweb context uses the shared client so WalletConnect Core starts once */}
         {/* @ts-expect-error thirdweb/react typings do not yet expose a "client" prop */}
         <ThirdwebProvider client={thirdwebClient} activeChain={ethereum}>
-          {children}
-          <Footer />
+          {/* Cookie choice. The tag container loads only after "Accept". */}
+          <ConsentProvider>
+            {children}
+            <Footer />
+            <GoogleTagManager gtmId={GTM_ID} />
+          </ConsentProvider>
+
+          {/* Vercel's page statistics use no cookies and store nothing on the
+              visitor's device, so they are not tied to the cookie choice. They
+              are described in the privacy policy. */}
           <SpeedInsights />
           <Analytics />
         </ThirdwebProvider>

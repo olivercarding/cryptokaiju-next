@@ -796,9 +796,18 @@ export default function SuccessPage() {
                     </div>
                   )}
 
+                  <p className="mt-6 text-sm text-white/70">
+                    We use these details only to deliver your order and to contact you about it. They are saved with
+                    your order and shared with the delivery company.{' '}
+                    <a href="/privacy/" target="_blank" rel="noopener" className="underline hover:text-white">
+                      Privacy policy
+                    </a>{' '}
+                    (opens in a new tab).
+                  </p>
+
                   <button
                     type="submit"
-                    className="w-full mt-8 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 flex items-center justify-center gap-3"
+                    className="w-full mt-4 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 flex items-center justify-center gap-3"
                   >
                     Continue to Payment
                     <ArrowRight size={20} />
