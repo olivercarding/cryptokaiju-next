@@ -26,6 +26,7 @@ import {
 import BlockchainCryptoKaijuService, {
   type KaijuNFT,
 } from '@/lib/services/BlockchainCryptoKaijuService'
+import { browserStorage, getOpenClaims } from '@/lib/shippingClaims'
 
 /* ------------------------------------------------------------------ */
 /* ---------------------  SIMPLIFIED KAIJU CARD  ------------------- */
@@ -234,6 +235,17 @@ export default function MyKaijuPage() {
     else clear()
   }, [connected, account?.address])
 
+  // Kaiju minted in this browser that still need shipping details.
+  const [unclaimedCount, setUnclaimedCount] = useState(0)
+  useEffect(() => {
+    if (!account?.address) {
+      setUnclaimedCount(0)
+      return
+    }
+    const claims = getOpenClaims(browserStorage(), account.address)
+    setUnclaimedCount(claims.reduce((total, claim) => total + claim.nfts.length, 0))
+  }, [account?.address])
+
   return (
     <>
       <Header />
@@ -346,6 +358,34 @@ export default function MyKaijuPage() {
         <section className="bg-gradient-to-br from-kaiju-light-pink to-white py-20 px-6">
           <div className="max-w-7xl mx-auto">
             <SearchSection connected={connected} />
+
+            {connected && (
+              <div
+                className={`mb-10 rounded-2xl p-6 border flex flex-col md:flex-row md:items-center md:justify-between gap-4 ${
+                  unclaimedCount > 0 ? 'bg-kaiju-pink/10 border-kaiju-pink/40' : 'bg-white border-gray-200'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <Package className="w-6 h-6 text-kaiju-pink flex-shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="font-bold text-kaiju-navy">
+                      {unclaimedCount > 0
+                        ? `${unclaimedCount} Kaiju waiting for shipping details`
+                        : 'Minted a Kaiju and not claimed the collectible yet?'}
+                    </h2>
+                    <p className="text-gray-600 text-sm">
+                      Enter your address and pay shipping to receive your physical collectible.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/success"
+                  className="inline-flex items-center justify-center bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold px-6 py-3 rounded-xl whitespace-nowrap"
+                >
+                  Claim shipping
+                </Link>
+              </div>
+            )}
 
             {!connected ? null : loading ? (
               <div className="text-center py-20">

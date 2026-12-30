@@ -2,6 +2,7 @@
 // Reads and writes shipping orders in Airtable. Server only.
 
 import type { OrderRequest } from './orderValidation'
+import { readableNfcId } from './paymentVerification'
 
 export class OrderStoreConfigError extends Error {
   constructor() {
@@ -93,6 +94,19 @@ export async function findOrdersForNfcIds(nfcIds: string[]): Promise<string[]> {
     .filter((value): value is string => typeof value === 'string')
 }
 
+/** The subset of these NFC IDs that already appear on a saved order. */
+export async function findOrderedNfcIds(nfcIds: string[]): Promise<string[]> {
+  if (nfcIds.length === 0) return []
+  const config = getConfig()
+  const clauses = nfcIds.map(id => `FIND(${formulaString(id.toLowerCase())}, LOWER({NFC IDs}&''))>0`)
+  const records = await listRecords(config, `OR(${clauses.join(', ')})`, 100)
+  const saved = records
+    .map(record => record.fields['NFC IDs'])
+    .filter((value): value is string => typeof value === 'string')
+    .map(value => value.toLowerCase())
+  return nfcIds.filter(id => saved.some(value => value.includes(id.toLowerCase())))
+}
+
 export interface OrderRecordInput {
   orderNumber: string
   order: OrderRequest
@@ -102,6 +116,8 @@ export interface OrderRecordInput {
   ethPriceUSD: number | null
   reviewReasons: string[]
   createdAt: string
+  /** Token ID per NFC ID, where it could be read on-chain. */
+  tokenIds?: Record<string, string>
 }
 
 export function buildOrderFields(input: OrderRecordInput): {
@@ -120,7 +136,12 @@ export function buildOrderFields(input: OrderRecordInput): {
     Email: s.email,
     Phone: s.phone,
     'Shipping Address': fullAddress,
-    NFTs: order.mintedNFTs.map(nft => `${nft.name} (NFC: ${nft.nfcId})`).join(', '),
+    NFTs: order.mintedNFTs
+      .map(nft => {
+        const tokenId = input.tokenIds?.[nft.nfcId]
+        return `${nft.name} (NFC: ${readableNfcId(nft.nfcId)}${tokenId ? `, Token #${tokenId}` : ''})`
+      })
+      .join(', '),
     'NFT Count': order.mintedNFTs.length,
     'Created At': input.createdAt,
     'NFC IDs': order.mintedNFTs.map(nft => nft.nfcId).join(', '),

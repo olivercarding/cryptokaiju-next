@@ -5,7 +5,7 @@ import { ethereum } from "thirdweb/chains"
 import { thirdwebClient, MERKLE_MINTER_ADDRESS, MERKLE_MINTER_ABI } from '@/lib/thirdweb'
 
 export function useMintPrice() {
-  const [priceInETH, setPriceInETH] = useState<string>('0.055')
+  const [priceInETH, setPriceInETH] = useState<string>('0')
   const [priceInWei, setPriceInWei] = useState<bigint>(BigInt(0))
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -13,8 +13,6 @@ export function useMintPrice() {
   useEffect(() => {
     const fetchPrice = async () => {
       try {
-        setIsLoading(true)
-        setError(null)
 
         const contract = getContract({
           client: thirdwebClient,
@@ -35,13 +33,13 @@ export function useMintPrice() {
         // Convert wei to ETH for display (1 ETH = 1e18 wei)
         const priceETH = (Number(priceWei) / 1e18).toString()
         setPriceInETH(priceETH)
+        setError(null)
 
       } catch (err) {
         console.error('Error fetching mint price:', err)
+        // Keep the last price read from the contract, if there was one. Never
+        // substitute a made-up price: the contract only accepts the exact amount.
         setError('Failed to fetch mint price')
-        // Fallback to default price if the call fails
-        setPriceInETH('0.055')
-        setPriceInWei(BigInt('55000000000000000')) // 0.055 ETH in wei
       } finally {
         setIsLoading(false)
       }
@@ -57,7 +55,7 @@ export function useMintPrice() {
   return { 
     priceInETH, 
     priceInWei, 
-    priceFormatted: `${parseFloat(priceInETH).toFixed(3)} Ξ`,
+    priceFormatted: priceInWei > BigInt(0) ? `${parseFloat(priceInETH).toFixed(3)} Ξ` : 'Unavailable',
     isLoading, 
     error 
   }

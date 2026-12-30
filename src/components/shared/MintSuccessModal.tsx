@@ -5,7 +5,8 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Package, Sparkles, ArrowRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import axios from 'axios'
+import { browserStorage, updateClaimNfts } from '@/lib/shippingClaims'
+import { tokenUriToIpfsPath } from '@/lib/mintLookup'
 
 interface NFTMetadata {
   name: string
@@ -28,14 +29,12 @@ interface MintSuccessModalProps {
   isOpen: boolean
   onClose: () => void
   mintedNFTs: MintedNFT[]
-  onEnterShipping: () => void
 }
 
 export default function MintSuccessModal({
   isOpen,
   onClose,
-  mintedNFTs,
-  onEnterShipping
+  mintedNFTs
 }: MintSuccessModalProps) {
   const router = useRouter()
   const [nftsWithMetadata, setNftsWithMetadata] = useState<MintedNFT[]>([])
@@ -52,14 +51,14 @@ export default function MintSuccessModal({
       const nftsWithMeta = await Promise.all(
         mintedNFTs.map(async (nft) => {
           try {
-            const response = await axios.get(
-              `https://cryptokaiju.mypinata.cloud/ipfs/${nft.tokenUri}`,
-              { timeout: 5000 }
-            )
-            
+            const response = await fetch(`/api/ipfs/${tokenUriToIpfsPath(nft.tokenUri)}`, {
+              signal: AbortSignal.timeout(15000)
+            })
+            if (!response.ok) throw new Error(`Metadata request returned ${response.status}`)
+
             return {
               ...nft,
-              metadata: response.data
+              metadata: (await response.json()) as NFTMetadata
             }
           } catch (error) {
             console.error('Failed to fetch metadata for NFT:', nft.nfcId, error)
@@ -67,8 +66,8 @@ export default function MintSuccessModal({
               ...nft,
               metadata: {
                 name: 'Mystery Kaiju',
-                image: '/images/mystery-placeholder.png',
-                description: 'A mysterious Kaiju has been revealed!',
+                image: '/images/placeholder-kaiju.png',
+                description: 'Your Kaiju is minted. Its details are still loading.',
                 attributes: []
               }
             }
@@ -76,6 +75,20 @@ export default function MintSuccessModal({
         })
       )
       
+      // Keep names and images with the stored mint, for the shipping page.
+      updateClaimNfts(
+        browserStorage(),
+        nftsWithMeta
+          .filter(nft => nft.metadata && nft.metadata.name !== 'Mystery Kaiju')
+          .map(nft => ({
+            nfcId: nft.nfcId,
+            tokenUri: nft.tokenUri,
+            birthday: nft.birthday,
+            name: nft.metadata?.name,
+            image: nft.metadata?.image
+          }))
+      )
+
       setNftsWithMetadata(nftsWithMeta)
       setIsLoadingMetadata(false)
     }
@@ -96,11 +109,9 @@ export default function MintSuccessModal({
 
   const currentNFT = nftsWithMetadata[currentNFTIndex]
 
+  // The mint itself is already stored (see HeroSection), so this only
+  // navigates. It is safe to press before the artwork has loaded.
   const handleEnterShipping = () => {
-    // Store minted NFTs in sessionStorage for the success page
-    sessionStorage.setItem('mintedNFTs', JSON.stringify(nftsWithMetadata))
-    
-    // Close modal and navigate to success page
     onClose()
     router.push('/success')
   }
@@ -220,12 +231,12 @@ export default function MintSuccessModal({
                     <div className="absolute inset-0 bg-gradient-to-r from-kaiju-pink to-kaiju-purple-light rounded-xl blur-xl opacity-50 scale-110"></div>
                     
                     <img
-                      src={currentNFT.metadata?.image || '/images/mystery-placeholder.png'}
+                      src={currentNFT.metadata?.image || '/images/placeholder-kaiju.png'}
                       alt={currentNFT.metadata?.name || 'Mystery Kaiju'}
                       className="relative w-64 h-64 mx-auto rounded-xl border-4 border-white/20 shadow-2xl object-cover"
                       onError={(e) => {
                         const target = e.target as HTMLImageElement
-                        target.src = '/images/mystery-placeholder.png'
+                        target.src = '/images/placeholder-kaiju.png'
                       }}
                     />
                   </motion.div>
@@ -297,6 +308,7 @@ export default function MintSuccessModal({
               </div>
               <p className="text-white/80 text-sm">
                 Your Kaiju comes with a real-world collectible! Enter your shipping information to receive your NFC-chipped collectible.
+                You can also do this later from My Collection.
               </p>
             </motion.div>
 

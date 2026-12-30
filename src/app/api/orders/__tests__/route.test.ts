@@ -73,6 +73,7 @@ describe('POST /api/orders', () => {
       'Shipping Cost': 12,
       'Review Notes': '',
     })
+    expect(state.airtableRecords[0].NFTs).toContain('Token #7')
   })
 
   it('returns the existing order when the same payment is submitted again', async () => {

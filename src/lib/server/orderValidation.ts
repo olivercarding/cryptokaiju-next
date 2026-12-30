@@ -1,34 +1,9 @@
 // src/lib/server/orderValidation.ts
 // Parses and validates the body of POST /api/orders. Pure functions: no I/O.
 
-export interface OrderNFT {
-  nfcId: string
-  name: string
-  tokenUri: string
-}
+import type { OrderNFT, OrderRequest, OrderShippingInfo } from '@/lib/orderTypes'
 
-export interface OrderShippingInfo {
-  firstName: string
-  lastName: string
-  email: string
-  phone: string
-  address1: string
-  address2: string
-  city: string
-  state: string
-  postalCode: string
-  country: string
-  /** Free-text country name, used when `country` is OTHER. */
-  countryName: string
-  specialInstructions: string
-}
-
-export interface OrderRequest {
-  transactionHash: string
-  walletAddress: string
-  mintedNFTs: OrderNFT[]
-  shippingInfo: OrderShippingInfo
-}
+export type { OrderNFT, OrderRequest, OrderShippingInfo }
 
 export type ParseResult =
   | { ok: true; order: OrderRequest }
@@ -115,6 +90,9 @@ export function parseOrderRequest(body: unknown): ParseResult {
     return { ok: false, error: 'Address, city and postal code are required' }
   }
   if (!COUNTRY_CODE.test(shippingInfo.country)) return { ok: false, error: 'A country is required' }
+  if (shippingInfo.country === 'OTHER' && !shippingInfo.countryName) {
+    return { ok: false, error: 'Please enter your country' }
+  }
 
   return {
     ok: true,
@@ -125,4 +103,23 @@ export function parseOrderRequest(body: unknown): ParseResult {
       shippingInfo,
     },
   }
+}
+
+export type CheckParseResult =
+  | { ok: true; nfcIds: string[] }
+  | { ok: false; error: string }
+
+/** Parses the body of POST /api/orders/check. */
+export function parseOrderCheckRequest(body: unknown): CheckParseResult {
+  if (!isRecord(body)) return { ok: false, error: 'Invalid request body' }
+  if (!Array.isArray(body.nfcIds) || body.nfcIds.length === 0 || body.nfcIds.length > MAX_NFTS_PER_ORDER) {
+    return { ok: false, error: 'Between 1 and 20 NFC IDs are required' }
+  }
+  const nfcIds: string[] = []
+  for (const value of body.nfcIds) {
+    const nfcId = text(value, 80)
+    if (!nfcId || !/^[0-9a-zA-Z]+$/.test(nfcId)) return { ok: false, error: 'Invalid NFC ID' }
+    nfcIds.push(nfcId)
+  }
+  return { ok: true, nfcIds }
 }
