@@ -1,5 +1,6 @@
 // src/app/kaijudex/[slug]/page.tsx - ENHANCED WITH CONTENTFUL SEO
 import { cache } from 'react'
+import { jsonForScript } from '@/lib/safeUrl'
 import { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Script from 'next/script'
@@ -55,7 +56,7 @@ export default async function BatchDetailPage({ params }: BatchPageProps) {
         id={`batch-structured-data-${batch.slug}`}
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(structuredData)
+          __html: jsonForScript(structuredData)
         }}
       />
 
