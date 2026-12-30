@@ -16,37 +16,13 @@ interface Step {
 
 interface HowItWorksSectionProps {
   title?: string
-  steps?: Step[]
+  steps: Step[]
   rotations?: string[]
 }
 
 export default function HowItWorksSection({
   title = "How it works",
-  steps = [
-    {
-      title: "Connect Wallet",
-      description: "Link your ETH wallet to participate in the blind mint.",
-      mediaSrc: "/videos/Comp 1_8.webm",
-      mediaType: "video",
-      backgroundColor: "bg-kaiju-purple-light/20",
-      mp4Fallback: "/videos/Comp 1_8.mp4"
-    },
-    {
-      title: "Open Mystery Box",
-      description: "Mint your box to reveal which of the 4 exclusive designs you received.",
-      mediaSrc: "/videos/open-box.webm",
-      mediaType: "video",
-      backgroundColor: "bg-kaiju-purple-light/20",
-      mp4Fallback: "/videos/open-box.mp4"
-    },
-    {
-      title: "Claim Physical",
-      description: "If you got a plush design, we'll ship your NFC‑chipped Kaiju to your door.",
-      mediaSrc: "/videos/claim-physical.mp4",
-      mediaType: "video",
-      backgroundColor: "bg-kaiju-navy/10"
-    }
-  ],
+  steps,
   rotations = ['-3deg', '2deg', '-2deg']
 }: HowItWorksSectionProps) {
   

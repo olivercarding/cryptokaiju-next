@@ -56,7 +56,7 @@ export default function HomePageClient() {
       nftImage: '/images/Ghost1.png',
       physicalImage: '/images/Uri_product_shot.png',
       backgroundColor: 'bg-purple-100',
-      url: '/kaijudx/uri' // Custom URL
+      url: '/kaijudex/uri/'
     },
     {
       name: 'Meme',
@@ -66,7 +66,7 @@ export default function HomePageClient() {
       nftImage: '/images/Meme-NFT.png',
       physicalImage: '/images/Meme.png',
       backgroundColor: 'bg-blue-100',
-      url: '/kaijudx/meme' // Custom URL
+      url: '/kaijudex/meme/'
     },
     {
       name: 'Diamond Hands',
@@ -76,7 +76,7 @@ export default function HomePageClient() {
       nftImage: '/images/Diamond-Hands-NFT.png',
       physicalImage: '/images/Diamond_hands_product_shot.png',
       backgroundColor: 'bg-gray-100',
-      url: '/kaijudx/diamond-hands' // Custom URL
+      url: '/kaijudex/diamond-hands/'
     },
     {
       name: 'Genesis Plush (Green)',
@@ -86,7 +86,7 @@ export default function HomePageClient() {
       nftImage: '/images/Genesis-NFT.png',
       physicalImage: '/images/Green_genesis_product_shot.png',
       backgroundColor: 'bg-green-100',
-      url: '/kaijudex/pretty-fine-plushies' // Custom URL
+      url: '/kaijudex/pretty-fine-plushies/'
     }
   ]
 
@@ -148,7 +148,6 @@ export default function HomePageClient() {
           title="Physical Collectibles Available"
           subtitle="Each mystery box contains one of these incredible physical collectibles, each paired with a unique NFT. Check out what you can mint!"
           characters={physicalCollectibles}
-          // Removed onLearnMore prop - navigation is now handled directly in the component
         />
         
         <section id="community">

@@ -8,7 +8,8 @@ interface SEOConfig {
   description: string
   keywords?: string[]
   ogImage?: string
-  canonicalUrl?: string
+  /** False for pages that should stay out of search results. */
+  index?: boolean
 }
 
 // Base configuration
@@ -17,6 +18,27 @@ const baseConfig = {
   siteUrl: 'https://cryptokaiju.io',
   defaultOgImage: '/images/og-default.jpg',
   twitterHandle: '@cryptokaijuio'
+}
+
+/**
+ * The site layout adds " | CryptoKaiju" to every page title. A title that
+ * already names the brand is used as it is, so the brand appears once.
+ */
+export function pageTitle(title: string): { absolute: string } | string {
+  const clean = title.replace(/\s*[|\-–—]\s*CryptoKaiju\s*$/i, '').trim() || baseConfig.siteName
+  return /cryptokaiju/i.test(clean) ? { absolute: clean } : clean
+}
+
+/** The title as the browser shows it. */
+export function renderedTitle(title: string): string {
+  const result = pageTitle(title)
+  return typeof result === 'string' ? `${result} | ${baseConfig.siteName}` : result.absolute
+}
+
+/** Every page address on this site ends with a slash. */
+export function canonicalPath(path: string): string {
+  const clean = `/${path}`.replace(/\/+/g, '/').replace(/\/$/, '')
+  return `${clean}/`
 }
 
 // 🆕 NEW: Helper function to extract plain text from rich text or string
@@ -53,115 +75,116 @@ function extractPlainText(content: string | Document): string {
 export const seoPages: Record<string, SEOConfig> = {
   '/': {
     title: 'CryptoKaiju - Physical NFTs & Connected Collectibles | Blockchain Toys with NFC',
-    description: 'World\'s first connected collectibles combining physical toys with NFTs. Each CryptoKaiju features NFC authentication linking your physical collectible to blockchain ownership. Mint unique connected objects.',
+    description: 'World\'s first connected collectibles combining physical toys with NFTs. Each CryptoKaiju features NFC authentication linking your physical collectible to blockchain ownership. Discover unique connected objects.',
     keywords: ['Physical NFTs', 'Connected Objects', 'Connected Collectibles', 'NFC NFTs', 'Blockchain Toys', 'Physical Blockchain Assets'],
-    ogImage: '/images/og-homepage.jpg'
   },
-  
+
   '/about': {
     title: 'About CryptoKaiju - Pioneers of Physical NFTs & Connected Objects Since 2018',
-    description: 'Learn how CryptoKaiju created the world\'s first connected collectibles. We bridge physical toys with blockchain technology through NFC-enabled objects, revolutionizing how you own and verify collectibles.',
+    description: 'Learn how CryptoKaiju created the world\'s first connected collectibles. We bridge physical toys with blockchain technology through NFC chips, creating unique physical NFTs.',
     keywords: ['Physical NFTs History', 'Connected Objects Pioneer', 'NFC Collectibles', 'Blockchain Innovation'],
-    ogImage: '/images/og-about.jpg'
   },
-  
+
   '/kaijudex': {
     title: 'Kaijudex - Complete Physical NFT Collection | Connected Objects Database',
-    description: 'Explore all CryptoKaiju connected collectibles. Browse physical NFTs with NFC authentication, unique traits, and blockchain verification. Discover connected objects that prove ownership.',
+    description: 'Explore all CryptoKaiju connected collectibles. Browse physical NFTs with NFC authentication, unique traits, and blockchain verification. Find rare connected objects.',
     keywords: ['Physical NFT Collection', 'Connected Collectibles Database', 'NFC Verified Objects'],
-    ogImage: '/images/og-kaijudex.jpg'
   },
-  
+
+  // Shows the visitor's own wallet, so there is nothing for a search engine to list.
   '/my-kaiju': {
     title: 'My Kaiju Collection - Your Physical NFTs & Connected Objects Portfolio',
-    description: 'View your CryptoKaiju. Manage physical NFTs with blockchain verification, check NFC authentication status, and track your collection.',
+    description: 'View your CryptoKaiju. Manage physical NFTs with blockchain verification, check NFC authentication status, and track your collection of connected collectibles.',
     keywords: ['Physical NFT Portfolio', 'Connected Objects Collection', 'NFC Authentication Dashboard'],
-    ogImage: '/images/og-my-collection.jpg'
+    index: false,
   },
-  
+
   '/nft': {
     title: 'NFT Lookup - Verify your CryptoKaiju Physical NFTs',
-    description: 'Search and verify CryptoKaiju physical NFTs by token ID or NFC chip. Instantly verify Kaiju authenticity and provenance and view blockchain ownership records.',
+    description: 'Search and verify CryptoKaiju physical NFTs by token ID or NFC chip. Instantly verify Kaiju authenticity and provenance and view blockchain ownership, and explore connected collectible details.',
     keywords: ['Physical NFT Verification', 'Connected Objects Search', 'NFC Authentication', 'Blockchain Verification'],
-    ogImage: '/images/og-nft-lookup.jpg'
   },
-  
+
   '/faq': {
-    title: 'CryptoKaiju FAQs - CryptoKaiju',
+    title: 'CryptoKaiju FAQs',
     description: 'Learn how CryptoKaiju connected collectibles work and why they matter in our FAQs section.',
     keywords: ['Physical NFTs FAQ', 'Connected Objects Questions', 'NFC Collectibles Help'],
-    ogImage: '/images/og-faq.jpg'
-  }
+  },
+
+  '/privacy': {
+    title: 'Privacy Policy',
+    description:
+      'What personal information CryptoKaiju collects, why, which services receive it, and the choices and rights you have.',
+  },
+
+  '/terms': {
+    title: 'Terms & Conditions',
+    description: 'The terms and conditions for using cryptokaiju.io and buying CryptoKaiju collectibles.',
+  },
+
+  // The shipping form after a mint: personal to the buyer, not for search results.
+  '/success': {
+    title: 'Claim Your Physical Collectibles',
+    description: 'Enter shipping details for the physical collectibles that come with your CryptoKaiju.',
+    index: false,
+  },
 }
 
 // Generate metadata for any page
 export function generatePageMetadata(path: string, customConfig?: Partial<SEOConfig>): Metadata {
   const pageConfig = seoPages[path] || seoPages['/'] // Fallback to homepage
   const config = { ...pageConfig, ...customConfig }
-  
-  const fullTitle = config.title.includes(baseConfig.siteName) 
-    ? config.title 
-    : `${config.title} | ${baseConfig.siteName}`
-  
-  const canonicalUrl = `${baseConfig.siteUrl}${path}`
-  const ogImageUrl = config.ogImage ? `${baseConfig.siteUrl}${config.ogImage}` : `${baseConfig.siteUrl}${baseConfig.defaultOgImage}`
+
+  const fullTitle = renderedTitle(config.title)
+  // Relative addresses are completed from the layout's metadataBase.
+  const canonical = canonicalPath(path)
+  const image = config.ogImage || baseConfig.defaultOgImage
 
   return {
-    title: fullTitle,
+    title: pageTitle(config.title),
     description: config.description,
-    keywords: config.keywords?.join(', '),
-    
-    // Open Graph
+    ...(config.keywords?.length ? { keywords: config.keywords.join(', ') } : {}),
+
     openGraph: {
       title: fullTitle,
       description: config.description,
-      url: canonicalUrl,
+      url: canonical,
       siteName: baseConfig.siteName,
-      type: 'website', // Use valid Next.js OpenGraph type
-      images: [
-        {
-          url: ogImageUrl,
-          width: 1200,
-          height: 630,
-          alt: config.title
-        }
-      ]
+      type: 'website',
+      images: [{ url: image, width: 1200, height: 630, alt: fullTitle }],
     },
-    
-    // Twitter
+
     twitter: {
       card: 'summary_large_image',
       site: baseConfig.twitterHandle,
       title: fullTitle,
       description: config.description,
-      images: [ogImageUrl]
+      images: [image],
     },
-    
-    // Canonical
-    alternates: {
-      canonical: canonicalUrl
-    },
-    
-    // Robots
-    robots: {
-      index: true,
-      follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        'max-video-preview': -1,
-        'max-image-preview': 'large',
-        'max-snippet': -1,
-      },
-    }
+
+    alternates: { canonical },
+
+    robots:
+      config.index === false
+        ? { index: false, follow: true }
+        : {
+            index: true,
+            follow: true,
+            googleBot: {
+              index: true,
+              follow: true,
+              'max-video-preview': -1,
+              'max-image-preview': 'large',
+              'max-snippet': -1,
+            },
+          },
   }
 }
 
 // 🆕 UPDATED: Enhanced batch metadata generation with rich text support
 export function generateBatchMetadata(batch: LocalKaijuBatch): Metadata {
   // Use Contentful SEO fields if available, otherwise generate from batch data
-  const seoTitle = batch.seo?.title || 
-    `${batch.name} - ${batch.type} Collectible | CryptoKaiju`
+  const seoTitle = batch.seo?.title || `${batch.name} - ${batch.type} Collectible`
   
   // 🆕 FIXED: Extract plain text from characterDescription whether it's string or Document
   const characterDescriptionText = extractPlainText(batch.characterDescription)
@@ -179,21 +202,21 @@ export function generateBatchMetadata(batch: LocalKaijuBatch): Metadata {
   ]
   
   // Open Graph
-  const ogTitle = batch.seo?.openGraph?.title || seoTitle
+  const ogTitle = batch.seo?.openGraph?.title || renderedTitle(seoTitle)
   const ogDescription = batch.seo?.openGraph?.description || seoDescription
   const ogImage = batch.seo?.openGraph?.image || 
     batch.images.physical[0] || 
     (typeof batch.images.nft === 'string' ? batch.images.nft : batch.images.nft?.[0]) ||
-    `${baseConfig.siteUrl}/api/og/batch/${batch.slug}`
+    baseConfig.defaultOgImage
   
   // Twitter
   const twitterTitle = batch.seo?.twitter?.title || ogTitle
   const twitterDescription = batch.seo?.twitter?.description || ogDescription
   
-  const canonicalUrl = `${baseConfig.siteUrl}/kaijudex/${batch.slug}`
+  const canonicalUrl = `${baseConfig.siteUrl}/kaijudex/${batch.slug}/`
   
   return {
-    title: seoTitle,
+    title: pageTitle(seoTitle),
     description: seoDescription,
     keywords: seoKeywords.join(', '),
     
@@ -243,24 +266,6 @@ export function generateBatchMetadata(batch: LocalKaijuBatch): Metadata {
   }
 }
 
-// Legacy function renamed to avoid conflicts
-export function generateLegacyBatchMetadata(slug: string, batchName?: string): Metadata {
-  const title = batchName 
-    ? `${batchName} Batch - Physical NFTs & Connected Collectibles Collection`
-    : `Kaiju Batch ${slug} - Connected Objects Collection Details`
-    
-  const description = batchName
-    ? `Explore the ${batchName} collection of physical NFTs and connected collectibles. Each connected object features unique traits, NFC authentication, and blockchain verification.`
-    : `Discover connected collectibles from the ${slug} batch. View physical NFTs with NFC chips linking toys to blockchain ownership.`
-
-  return generatePageMetadata(`/kaijudx/${slug}`, {
-    title,
-    description,
-    keywords: ['Physical NFT Collection', 'Connected Collectibles Batch', 'NFC Objects Series', batchName || slug],
-    ogImage: `/api/og/batch/${slug}` // Dynamic OG image
-  })
-}
-
 // 🆕 UPDATED: Generate JSON-LD structured data with rich text support
 export function generateBatchStructuredData(batch: LocalKaijuBatch): object {
   // Extract plain text for structured data
@@ -284,7 +289,7 @@ export function generateBatchStructuredData(batch: LocalKaijuBatch): object {
     sku: `CK-${batch.id}`,
     gtin: batch.productInfo?.gtin,
     mpn: batch.productInfo?.mpn,
-    url: `${baseConfig.siteUrl}/kaijudex/${batch.slug}`,
+    url: `${baseConfig.siteUrl}/kaijudex/${batch.slug}/`,
     offers: {
       '@type': 'Offer',
       availability: batch.availability === 'Mintable' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
@@ -325,39 +330,5 @@ export function generateBatchStructuredData(batch: LocalKaijuBatch): object {
         description: extractPlainText(batch.series.description || '')
       }
     })
-  }
-}
-
-// 🆕 UPDATED: Helper to get the best available title/description with rich text support
-export function getBestSEOValue(
-  contentfulValue: string | Document | undefined,
-  fallbackValue: string,
-  maxLength?: number
-): string {
-  let value: string
-  
-  if (contentfulValue) {
-    value = extractPlainText(contentfulValue)
-  } else {
-    value = fallbackValue
-  }
-  
-  return maxLength ? value.substring(0, maxLength) : value
-}
-
-// 🆕 UPDATED: Generate social media preview data with rich text support
-export function generateSocialPreview(batch: LocalKaijuBatch): {
-  title: string
-  description: string
-  image: string
-  url: string
-} {
-  const characterDescriptionText = extractPlainText(batch.characterDescription)
-  
-  return {
-    title: getBestSEOValue(batch.seo?.openGraph?.title, `${batch.name} | CryptoKaiju`, 60),
-    description: getBestSEOValue(batch.seo?.openGraph?.description, characterDescriptionText, 160),
-    image: batch.seo?.openGraph?.image || batch.images.physical[0] || '/images/og-default.jpg',
-    url: `${baseConfig.siteUrl}/kaijudex/${batch.slug}`
   }
 }

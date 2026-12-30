@@ -5,15 +5,11 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowLeft, Shield } from 'lucide-react'
 import Header from '@/components/layout/Header'
+import { generatePageMetadata } from '@/lib/seo'
 import CookieSettingsButton from '@/components/consent/CookieSettingsButton'
 import { BROWSER_STORAGE, DATA_RECIPIENTS, PRIVACY_POLICY_UPDATED, formatLegalDate } from '@/lib/legal'
 
-export const metadata: Metadata = {
-  title: 'Privacy Policy',
-  description:
-    'What personal information CryptoKaiju collects, why, which services receive it, and the choices and rights you have.',
-  alternates: { canonical: '/privacy/' },
-}
+export const metadata: Metadata = generatePageMetadata('/privacy')
 
 const h2 = 'text-2xl font-bold text-kaiju-navy mb-4'
 const h3 = 'text-xl font-semibold text-kaiju-navy mb-3 mt-6'

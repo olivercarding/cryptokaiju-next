@@ -2,6 +2,8 @@
 // Minimal JSON-RPC client for server-side reads from Ethereum mainnet, with
 // fallback endpoints. Server only: do not import from client components.
 
+import { MULTICALL3_ADDRESS, decodeAggregate3, encodeAggregate3 } from '@/lib/kaijuAbi'
+
 const REQUEST_TIMEOUT_MS = 8000
 
 function getEndpoints(): string[] {
@@ -95,62 +97,11 @@ export async function rpcCall<T = unknown>(
   throw new RpcUnavailableError()
 }
 
-// Multicall3, deployed at the same address on every major chain. It runs many
-// read calls inside one eth_call, which free public nodes accept where they
-// refuse large JSON-RPC batches.
-export const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11'
-const SELECTOR_AGGREGATE3 = '0x82ad56cb' // aggregate3((address,bool,bytes)[])
+// Multicall3 runs many read calls inside one eth_call, which free public
+// nodes accept where they refuse large JSON-RPC batches. The encoding lives in
+// kaijuAbi.ts because the browser uses it too.
+export { MULTICALL3_ADDRESS, encodeAggregate3, decodeAggregate3 }
 const MULTICALL_CHUNK = 400
-
-const hexWord = (value: number) => value.toString(16).padStart(64, '0')
-
-/** ABI-encodes aggregate3 for `calls` to one contract, each allowed to fail. */
-export function encodeAggregate3(target: string, calls: string[]): string {
-  const address = target.replace(/^0x/, '').toLowerCase().padStart(64, '0')
-  const tuples = calls.map(call => {
-    const data = call.replace(/^0x/, '')
-    const padded = data.padEnd(Math.ceil(data.length / 64) * 64, '0')
-    // target, allowFailure = true, offset of the bytes, their length, the bytes
-    return address + hexWord(1) + hexWord(0x60) + hexWord(data.length / 2) + padded
-  })
-  let offset = calls.length * 32
-  const offsets = tuples.map(tuple => {
-    const encoded = hexWord(offset)
-    offset += tuple.length / 2
-    return encoded
-  })
-  return SELECTOR_AGGREGATE3 + hexWord(0x20) + hexWord(calls.length) + offsets.join('') + tuples.join('')
-}
-
-/**
- * Decodes the (bool success, bytes returnData)[] answer of aggregate3. Each
- * entry is the raw hex result, or null where that call failed. Returns null
- * if the answer is not well formed for `expected` calls.
- */
-export function decodeAggregate3(hex: string, expected: number): Array<string | null> | null {
-  const data = hex.replace(/^0x/, '')
-  if (!/^[0-9a-fA-F]*$/.test(data)) return null
-  const limit = data.length / 2
-  const numberAt = (byteOffset: number): number => {
-    if (!Number.isSafeInteger(byteOffset) || byteOffset < 0 || byteOffset + 32 > limit) return NaN
-    const value = BigInt('0x' + data.slice(byteOffset * 2, byteOffset * 2 + 64))
-    return value > BigInt(limit) ? NaN : Number(value)
-  }
-
-  const arrayStart = numberAt(0)
-  if (numberAt(arrayStart) !== expected) return null
-  const base = arrayStart + 32
-  const answers: Array<string | null> = []
-  for (let index = 0; index < expected; index++) {
-    const tupleStart = base + numberAt(base + index * 32)
-    const success = numberAt(tupleStart)
-    const bytesStart = tupleStart + numberAt(tupleStart + 32)
-    const length = numberAt(bytesStart)
-    if (Number.isNaN(success) || Number.isNaN(length) || bytesStart + 32 + length > limit) return null
-    answers.push(success ? '0x' + data.slice((bytesStart + 32) * 2, (bytesStart + 32 + length) * 2) : null)
-  }
-  return answers
-}
 
 /**
  * Runs many read calls against one contract in as few requests as possible.

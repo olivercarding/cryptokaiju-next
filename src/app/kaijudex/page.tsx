@@ -4,12 +4,16 @@ import KaijudexPageClient from '@/components/pages/KaijudexPageClient'
 import KaijuBatchService from '@/lib/services/KaijuBatchService'
 
 export const metadata: Metadata = {
-  title: 'Kaijudex | CryptoKaiju',
+  // The site layout adds " | CryptoKaiju".
+  title: 'Kaijudex',
+  alternates: { canonical: '/kaijudex/' },
   description: 'Discover all unique CryptoKaiju designs and find out more about your favourite characters. Browse our complete collection of collectible designs.',
   openGraph: {
     title: 'Kaijudex | CryptoKaiju',
     description: 'Discover all unique CryptoKaiju designs and find out more about your favourite characters.',
     type: 'website',
+    url: '/kaijudex/',
+    images: [{ url: '/images/og-default.jpg', width: 1200, height: 630, alt: 'CryptoKaiju' }],
   },
 }
 

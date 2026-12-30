@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: 'https://cryptokaiju.io',
+    url: 'https://cryptokaiju.io/',
     siteName: 'CryptoKaiju',
     title: 'CryptoKaiju - Physical NFTs & Connected Collectibles',
     description:
@@ -74,25 +74,17 @@ export const metadata: Metadata = {
       'max-snippet': -1,
     },
   },
-  verification: {
-    google: 'your-google-verification-code',
-  },
-  // Add icon metadata for better favicon support
+  // The icon files live in public/. /favicon.ico and the manifest link are
+  // added by Next from src/app/favicon.ico and src/app/manifest.json.
   icons: {
     icon: [
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
-      { url: '/favicon.ico', sizes: 'any' }
+      { url: '/android-icon-192x192.png', sizes: '192x192', type: 'image/png' },
     ],
-    apple: [
-      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
-    ],
-    other: [
-      { rel: 'mask-icon', url: '/safari-pinned-tab.svg', color: '#ff005c' },
-    ],
+    apple: [{ url: '/apple-icon-180x180.png', sizes: '180x180', type: 'image/png' }],
   },
-  manifest: '/manifest.json',
 }
 
 export default function RootLayout({
@@ -113,18 +105,9 @@ export default function RootLayout({
           dangerouslySetInnerHTML={createJsonLd(websiteSchema)}
         />
 
-        {/* Enhanced favicon configuration for better browser support */}
-        <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-        <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-        <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#ff005c" />
         <meta name="msapplication-TileColor" content="#ff005c" />
+        <meta name="msapplication-config" content="/browserconfig.xml" />
         <meta name="theme-color" content="#ff005c" />
-
-        {/* Manifest */}
-        <link rel="manifest" href="/manifest.json" />
 
         {/* Preconnects */}
         <link rel="preconnect" href="https://cryptokaiju.mypinata.cloud" />
