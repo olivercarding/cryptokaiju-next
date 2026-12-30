@@ -1,62 +1,24 @@
 // src/lib/hooks/useMintPrice.ts
-import { useState, useEffect } from 'react'
-import { getContract, readContract } from "thirdweb"
-import { ethereum } from "thirdweb/chains"
-import { thirdwebClient, MERKLE_MINTER_ADDRESS, MERKLE_MINTER_ABI } from '@/lib/thirdweb'
+import { refreshChainStats, useChainStats } from '@/lib/chainStats'
 
+/**
+ * The price of one mystery box, read from the minting contract. While it is
+ * unknown `priceInWei` is zero and `priceFormatted` says so: a made-up price
+ * is never shown, because the contract accepts only the exact amount.
+ */
 export function useMintPrice() {
-  const [priceInETH, setPriceInETH] = useState<string>('0')
-  const [priceInWei, setPriceInWei] = useState<bigint>(BigInt(0))
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { mintPriceWei, loaded, failed } = useChainStats()
+  const priceInWei = mintPriceWei ?? BigInt(0)
+  // Wei to ETH for display (1 ETH = 1e18 wei).
+  const priceInETH = (Number(priceInWei) / 1e18).toString()
 
-  useEffect(() => {
-    const fetchPrice = async () => {
-      try {
-
-        const contract = getContract({
-          client: thirdwebClient,
-          chain: ethereum,
-          address: MERKLE_MINTER_ADDRESS,
-          abi: MERKLE_MINTER_ABI,
-        })
-
-        // Fetch price from contract (returns price in wei)
-        const priceWei = await readContract({
-          contract,
-          method: "pricePerNFTInETH",
-          params: []
-        })
-
-        setPriceInWei(priceWei)
-        
-        // Convert wei to ETH for display (1 ETH = 1e18 wei)
-        const priceETH = (Number(priceWei) / 1e18).toString()
-        setPriceInETH(priceETH)
-        setError(null)
-
-      } catch (err) {
-        console.error('Error fetching mint price:', err)
-        // Keep the last price read from the contract, if there was one. Never
-        // substitute a made-up price: the contract only accepts the exact amount.
-        setError('Failed to fetch mint price')
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchPrice()
-
-    // Refresh price every 60 seconds (prices change less frequently than supply)
-    const interval = setInterval(fetchPrice, 60000)
-    return () => clearInterval(interval)
-  }, [])
-
-  return { 
-    priceInETH, 
-    priceInWei, 
+  return {
+    priceInETH,
+    priceInWei,
     priceFormatted: priceInWei > BigInt(0) ? `${parseFloat(priceInETH).toFixed(3)} Ξ` : 'Unavailable',
-    isLoading, 
-    error 
+    isLoading: !loaded,
+    error: failed ? 'Failed to fetch mint price' : null,
+    /** Reads the price again now. */
+    retry: refreshChainStats,
   }
 }

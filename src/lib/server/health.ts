@@ -112,6 +112,10 @@ export const DEPENDENCY_CHECKS: Record<string, HealthCheck> = {
     return 'ok'
   },
 
+  // The wallet service's client ID. Without it the site still loads and reads
+  // the blockchain, but nobody can connect a wallet, mint or pay for shipping.
+  wallet: async () => (process.env.NEXT_PUBLIC_THIRDWEB_CLIENT_ID?.trim() ? 'ok' : 'not_configured'),
+
   // The service that reserves a box before minting.
   mintService: async signal => {
     if (!CLAIM_HEALTH_URL) return 'not_configured'

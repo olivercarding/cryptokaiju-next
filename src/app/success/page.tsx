@@ -10,11 +10,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { CheckCircle, Package, ArrowRight, Wallet, MapPin, AlertCircle, Search } from 'lucide-react'
-import { useActiveAccount, useSendTransaction } from 'thirdweb/react'
-import { getContract, prepareTransaction, readContract, toWei } from 'thirdweb'
-import { eth_getTransactionReceipt, getRpcClient } from 'thirdweb/rpc'
+import { useActiveAccount, useActiveWalletConnectionStatus, useSendTransaction } from 'thirdweb/react'
+import { prepareTransaction, toWei } from 'thirdweb'
 import { ethereum } from 'thirdweb/chains'
-import { thirdwebClient, KAIJU_NFT_ADDRESS } from '@/lib/thirdweb'
+import { thirdwebClient } from '@/lib/thirdweb'
+import { readCalls, readReceipt } from '@/lib/chainRead'
+import { decodeTokenDetails, tokenDetailsCall } from '@/lib/kaijuAbi'
+import { WALLET_UNAVAILABLE_MESSAGE, walletConfigured } from '@/lib/walletConfig'
 import Header from '@/components/layout/Header'
 import { firstInvalidField, shippingFormErrors, type ShippingFormErrors } from '@/lib/shippingForm'
 import SharedConnectButton from '@/components/shared/SharedConnectButton'
@@ -115,6 +117,8 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 export default function SuccessPage() {
   const account = useActiveAccount()
+  // True while a wallet connected on an earlier visit is being restored.
+  const reconnecting = useActiveWalletConnectionStatus() === 'connecting'
   const wallet = account?.address ? account.address.toLowerCase() : null
   const { mutate: sendTransaction, isPending } = useSendTransaction()
 
@@ -171,14 +175,15 @@ export default function SuccessPage() {
   const unconfirmedKey = unconfirmed.map(claim => claim.mintTxHash).join(',')
   const checkUnconfirmed = useCallback(async () => {
     const storage = browserStorage()
-    const rpc = getRpcClient({ client: thirdwebClient, chain: ethereum })
     for (const mintTxHash of unconfirmedKey.split(',').filter(Boolean)) {
       try {
-        const receipt = await eth_getTransactionReceipt(rpc, { hash: mintTxHash as `0x${string}` })
+        const receipt = await readReceipt(mintTxHash)
+        // No receipt yet means not mined yet: leave it as confirming.
+        if (!receipt) continue
         if (receipt.status === 'success') confirmMint(storage, mintTxHash)
         else removeMint(storage, mintTxHash)
       } catch {
-        // Not mined yet, or the network is unreachable: leave it as confirming.
+        // The network is unreachable: leave it as confirming.
       }
     }
     refreshClaims()
@@ -383,6 +388,11 @@ export default function SuccessPage() {
       setError('The ETH price could not be loaded, so the shipping amount is unknown. Please retry.')
       return
     }
+    const client = thirdwebClient
+    if (!client) {
+      setError(WALLET_UNAVAILABLE_MESSAGE)
+      return
+    }
 
     setIsSubmitting(true)
     setError(null)
@@ -420,7 +430,7 @@ export default function SuccessPage() {
         to: PAYMENT_ADDRESS,
         value: toWei(totalCostETH.toFixed(6)),
         chain: ethereum,
-        client: thirdwebClient,
+        client,
       })
 
       sendTransaction(transaction, {
@@ -460,11 +470,10 @@ export default function SuccessPage() {
     setLookupBusy(true)
     setLookupError(null)
     try {
-      const rpc = getRpcClient({ client: thirdwebClient, chain: ethereum })
-      let receipt
-      try {
-        receipt = await eth_getTransactionReceipt(rpc, { hash: hash as `0x${string}` })
-      } catch {
+      // A failure to read the chain is reported as such by the catch below,
+      // never as "not found".
+      const receipt = await readReceipt(hash)
+      if (!receipt) {
         setLookupError('That transaction was not found. If you just sent it, wait a minute and try again.')
         return
       }
@@ -475,15 +484,12 @@ export default function SuccessPage() {
         return
       }
 
-      const contract = getContract({ client: thirdwebClient, chain: ethereum, address: KAIJU_NFT_ADDRESS })
+      const answers = await readCalls('kaiju', found.tokenIds.map(tokenId => tokenDetailsCall(tokenId.toString())))
       const nfts: ClaimNFT[] = []
-      for (const tokenId of found.tokenIds) {
-        const [, nfcId, tokenUri, dob] = await readContract({
-          contract,
-          method: 'function tokenDetails(uint256 tokenId) view returns (uint256, bytes32, string, uint256)',
-          params: [tokenId],
-        })
-        nfts.push({ nfcId, tokenUri: tokenUriToIpfsPath(tokenUri), birthday: Number(dob) })
+      for (const answer of answers) {
+        const details = answer ? decodeTokenDetails(answer) : null
+        if (!details) throw new Error('Token details could not be read')
+        nfts.push({ nfcId: details.nfcId, tokenUri: tokenUriToIpfsPath(details.tokenURI), birthday: Number(details.birthDate) })
       }
 
       recordMint(browserStorage(), { mintTxHash: hash, wallet, nfts, confirmed: true })
@@ -568,12 +574,18 @@ export default function SuccessPage() {
         <div className="max-w-2xl mx-auto text-center">
           <Wallet className="w-16 h-16 text-kaiju-pink-light mx-auto mb-6" />
           <h1 className="text-3xl font-bold mb-4">Claim Your Physical Collectibles</h1>
-          <p className="text-white/80 mb-8">
-            Connect the wallet you minted with to enter shipping details for your Kaiju.
+          <p className="text-white/80 mb-8" role="status">
+            {!walletConfigured
+              ? 'A wallet cannot be connected right now, so shipping details cannot be entered. Please come back to this page later.'
+              : reconnecting
+              ? 'Reconnecting your wallet…'
+              : 'Connect the wallet you minted with to enter shipping details for your Kaiju.'}
           </p>
-          <div className="flex justify-center">
-            <SharedConnectButton />
-          </div>
+          {walletConfigured && (
+            <div className="flex justify-center">
+              <SharedConnectButton />
+            </div>
+          )}
         </div>
       </Shell>
     )

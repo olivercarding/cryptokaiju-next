@@ -14,6 +14,27 @@ export interface ReceiptLike {
   logs: ReadonlyArray<{ address: string; topics: ReadonlyArray<string> }>
 }
 
+/**
+ * A receipt as an Ethereum node returns it, reduced to what this site uses:
+ * whether the transaction succeeded and the Kaiju contract's events. Null
+ * when the node's answer is not a receipt we can trust (the caller then
+ * treats the chain as unread, never the transaction as failed).
+ */
+export function shapeReceipt(raw: unknown): ReceiptLike | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { status, logs } = raw as { status?: unknown; logs?: unknown }
+  if (status !== '0x1' && status !== '0x0') return null
+  if (!Array.isArray(logs)) return null
+
+  const kaijuLogs: Array<{ address: string; topics: string[] }> = []
+  for (const log of logs) {
+    const { address, topics } = (log ?? {}) as { address?: unknown; topics?: unknown }
+    if (typeof address !== 'string' || !Array.isArray(topics) || !topics.every(topic => typeof topic === 'string')) return null
+    if (address.toLowerCase() === KAIJU_NFT_ADDRESS) kaijuLogs.push({ address, topics: topics as string[] })
+  }
+  return { status: status === '0x1' ? 'success' : 'reverted', logs: kaijuLogs }
+}
+
 export type MintLookupResult =
   | { ok: true; tokenIds: bigint[] }
   | { ok: false; reason: 'reverted' | 'not_a_mint' | 'other_wallet' }

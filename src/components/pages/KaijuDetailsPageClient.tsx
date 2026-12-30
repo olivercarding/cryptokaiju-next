@@ -7,6 +7,7 @@ import { ArrowLeft, ExternalLink, Calendar, User, Hash, Share2, Star, Database, 
 import Link from 'next/link'
 import Image from 'next/image'
 import Header from '@/components/layout/Header'
+import { useShare } from '@/lib/hooks/useShare'
 import { useBlockchainKaiju } from '@/lib/hooks/useBlockchainCryptoKaiju'
 import type { KaijuNFT } from '@/lib/services/BlockchainCryptoKaijuService'
 import { ipfsProxyPath } from '@/lib/ipfsUrl'
@@ -73,7 +74,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
   const [activeTab, setActiveTab] = useState<'overview' | 'traits'>('overview')
   const [imageError, setImageError] = useState(false)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
-  const [shareNotice, setShareNotice] = useState<string | null>(null)
+  const { share, notice: shareNotice } = useShare()
 
   // Decorative particles use random positions, so they are added after the
   // page has loaded to keep the server and browser HTML identical.
@@ -176,31 +177,12 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
     })
   }
 
-  const copyLink = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(window.location.href)
-      setShareNotice('Link copied')
-    } catch {
-      setShareNotice('Could not copy the link')
-    }
-    setTimeout(() => setShareNotice(null), 3000)
-  }
-
-  const handleShare = async (): Promise<void> => {
-    if (navigator.share && kaiju) {
-      try {
-        await navigator.share({
-          title: `${kaiju.ipfsData?.name || `Kaiju #${kaiju.tokenId}`} | CryptoKaiju`,
-          text: `Check out this CryptoKaiju: ${kaiju.ipfsData?.name || `#${kaiju.tokenId}`}`,
-          url: window.location.href,
-        })
-        return
-      } catch (err) {
-        // Closing the share sheet is not an error worth reporting.
-        if (err instanceof DOMException && err.name === 'AbortError') return
-      }
-    }
-    await copyLink()
+  const handleShare = () => {
+    if (!kaiju) return
+    return share({
+      title: `${kaiju.ipfsData?.name || `Kaiju #${kaiju.tokenId}`} | CryptoKaiju`,
+      text: `Check out this CryptoKaiju: ${kaiju.ipfsData?.name || `#${kaiju.tokenId}`}`,
+    })
   }
 
   if (isLoading) {

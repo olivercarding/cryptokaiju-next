@@ -15,6 +15,7 @@ import dynamic from 'next/dynamic'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { browserStorage } from '@/lib/shippingClaims'
+import { walletConfigured } from '@/lib/walletConfig'
 import { hasStoredWalletConnection, isWalletPage } from '@/lib/walletSession'
 
 const LazyConnectButton = dynamic(
@@ -77,6 +78,10 @@ export default function HeaderConnectButton() {
     handOver()
     return () => clearTimeout(timer)
   }, [ready])
+
+  // Without a wallet client ID there is nothing to connect to. The pages that
+  // need a wallet explain this themselves; the header simply has no button.
+  if (!walletConfigured) return null
 
   return (
     <div ref={container}>

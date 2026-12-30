@@ -65,7 +65,7 @@ export const websiteSchema: JsonLdSchema = {
     '@type': 'SearchAction',
     target: {
       '@type': 'EntryPoint',
-      urlTemplate: 'https://cryptokaiju.io/nft?q={search_term_string}'
+      urlTemplate: 'https://cryptokaiju.io/nft/?q={search_term_string}'
     },
     'query-input': 'required name=search_term_string'
   }

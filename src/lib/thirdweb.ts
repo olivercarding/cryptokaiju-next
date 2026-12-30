@@ -1,34 +1,21 @@
 // src/lib/thirdweb.ts
-import { createThirdwebClient } from "thirdweb";
+// The wallet service: used to connect a wallet and to send transactions.
+// Reading the blockchain does not go through here (see src/lib/chainRead.ts),
+// so the pages that only read keep working when this is missing or down.
+import { createThirdwebClient, type ThirdwebClient } from "thirdweb";
+import { THIRDWEB_CLIENT_ID, walletConfigured } from '@/lib/walletConfig'
 
-// Get your client ID from thirdweb dashboard
-const CLIENT_ID = process.env.NEXT_PUBLIC_THIRDWEB_CLIENT_ID;
+/**
+ * Null when the site was built without a client ID. Nothing fails at import:
+ * the connect button, minting and the shipping payment check for null and
+ * say that the wallet is unavailable.
+ */
+export const thirdwebClient: ThirdwebClient | null = walletConfigured
+  ? createThirdwebClient({ clientId: THIRDWEB_CLIENT_ID })
+  : null
 
-if (!CLIENT_ID) {
-  throw new Error("NEXT_PUBLIC_THIRDWEB_CLIENT_ID is not set");
-}
-
-export const thirdwebClient = createThirdwebClient({
-  clientId: CLIENT_ID,
-});
-
-// Contract configuration for your MerkleMinter
-export const MERKLE_MINTER_ADDRESS = process.env.NEXT_PUBLIC_MERKLE_MINTER_ADDRESS || "0x86153A0d9c060BE48A0cfc2daEed3Eee957C9DD7";
-export const CHAIN_ID = process.env.NEXT_PUBLIC_CHAIN_ID ? parseInt(process.env.NEXT_PUBLIC_CHAIN_ID) : 1; // Default to Ethereum mainnet
-
-// Kaiju NFT Contract configuration
-export const KAIJU_NFT_ADDRESS = "0x102c527714ab7e652630cac7a30abb482b041fd0";
-
-// Basic ERC721 ABI for totalSupply
-export const ERC721_ABI = [
-  {
-    "inputs": [],
-    "name": "totalSupply",
-    "outputs": [{"internalType": "uint256", "name": "", "type": "uint256"}],
-    "stateMutability": "view",
-    "type": "function"
-  }
-] as const;
+// Contract addresses have one definition, shared with the server.
+export { KAIJU_NFT_ADDRESS, MERKLE_MINTER_ADDRESS } from '@/lib/kaijuAbi'
 
 // Complete MerkleMinter ABI from the working app
 export const MERKLE_MINTER_ABI = [

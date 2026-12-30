@@ -1,22 +1,22 @@
-// The browser lookup service, end to end: the real service code and Multicall3
-// encoding, against a stand-in contract and stand-in metadata hosts.
+// The browser lookup service, end to end: the real service code, the real
+// read client and Multicall3 encoding, against a stand-in for this site's
+// read endpoint (backed by a stand-in contract) and stand-in metadata hosts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeKaijuContract, OWNER_A, nfcAsText } from './fakeKaijuContract'
 import { ErrorType } from '@/lib/utils/errorHandling'
+import { KAIJU_NFT_ADDRESS, decodeAggregate3, encodeAggregate3 } from '@/lib/kaijuAbi'
 
 const chain = { contract: new FakeKaijuContract(), calls: 0 }
 
-vi.mock('@/lib/thirdweb', () => ({ thirdwebClient: {} }))
-vi.mock('thirdweb/chains', () => ({ ethereum: { id: 1 } }))
-vi.mock('thirdweb/rpc', () => ({
-  getRpcClient: () => ({}),
-  eth_call: async (_rpc: unknown, request: { to: string; data: string }) => {
-    chain.calls++
-    if (chain.contract.hang) return new Promise(() => {})
-    if (chain.contract.failure) throw chain.contract.failure
-    return chain.contract.aggregate3(request.data)
-  },
-}))
+/** What /api/chain/read/ does, with the stand-in contract as the chain. */
+async function chainEndpoint(init?: RequestInit): Promise<Response> {
+  chain.calls++
+  if (chain.contract.hang) return new Promise(() => {})
+  if (chain.contract.failure) throw chain.contract.failure
+  const { calls } = JSON.parse(String(init?.body)) as { calls: string[] }
+  const answer = chain.contract.aggregate3(encodeAggregate3(KAIJU_NFT_ADDRESS, calls))
+  return Response.json({ results: decodeAggregate3(answer, calls.length) })
+}
 
 const NFC_1600 = '045717BA4E6E80'
 const NFC_DIGITS = '04123456789010'
@@ -37,8 +37,9 @@ beforeEach(() => {
   chain.calls = 0
   Object.assign(web, { urls: [], running: 0, most: 0, metadataDown: false, openSeaDown: false })
 
-  vi.stubGlobal('fetch', async (input: string | URL) => {
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
     const url = String(input)
+    if (url === '/api/chain/read/') return chainEndpoint(init)
     web.urls.push(url)
     web.most = Math.max(web.most, ++web.running)
     await new Promise(resolve => setTimeout(resolve, 1))

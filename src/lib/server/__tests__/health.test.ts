@@ -88,7 +88,7 @@ describe('dependency checks', () => {
   const signal = new AbortController().signal
 
   it('covers every external service the site relies on', () => {
-    expect(Object.keys(DEPENDENCY_CHECKS).sort()).toEqual(['content', 'ethereum', 'marketplace', 'mintService', 'orders'])
+    expect(Object.keys(DEPENDENCY_CHECKS).sort()).toEqual(['content', 'ethereum', 'marketplace', 'mintService', 'orders', 'wallet'])
   })
 
   it('reports missing settings without making a request', async () => {
@@ -97,9 +97,13 @@ describe('dependency checks', () => {
     vi.stubEnv('CONTENTFUL_SPACE_ID', '')
     vi.stubEnv('CONTENTFUL_ACCESS_TOKEN', '')
     vi.stubEnv('OPENSEA_API_KEY', '')
+    vi.stubEnv('NEXT_PUBLIC_THIRDWEB_CLIENT_ID', '')
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
 
+    expect(await DEPENDENCY_CHECKS.wallet(signal)).toBe('not_configured')
+    vi.stubEnv('NEXT_PUBLIC_THIRDWEB_CLIENT_ID', 'some-client-id')
+    expect(await DEPENDENCY_CHECKS.wallet(signal)).toBe('ok')
     expect(await DEPENDENCY_CHECKS.orders(signal)).toBe('not_configured')
     expect(await DEPENDENCY_CHECKS.content(signal)).toBe('not_configured')
     expect(await DEPENDENCY_CHECKS.marketplace(signal)).toBe('not_configured')

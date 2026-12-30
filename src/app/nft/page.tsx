@@ -1,13 +1,14 @@
 // src/app/nft/page.tsx - SIMPLE BATCH LINK FIX
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Search, ArrowLeft, ExternalLink, Calendar, User, Hash, Share2, Sparkles, Database, Zap, AlertCircle, Package, Eye } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
 import Header from '@/components/layout/Header'
 import { useBlockchainNFTSearch } from '@/lib/hooks/useBlockchainCryptoKaiju'
+import { useShare } from '@/lib/hooks/useShare'
 import type { KaijuNFT, OpenSeaAsset } from '@/lib/services/BlockchainCryptoKaijuService'
 import { ErrorType } from '@/lib/utils/errorHandling'
 import { ipfsProxyPath } from '@/lib/ipfsUrl'
@@ -132,11 +133,13 @@ const KaijuImage = ({
 const NFTDisplayCard = ({ 
   nft, 
   openSeaData,
-  onShare 
+  onShare,
+  shareNotice,
 }: { 
   nft: KaijuNFT
   openSeaData?: OpenSeaAsset | null
   onShare: () => void
+  shareNotice?: string | null
 }) => {
   const formatDate = (timestamp: number): string => {
     return new Date(timestamp * 1000).toLocaleDateString('en-US', {
@@ -193,7 +196,12 @@ const NFTDisplayCard = ({
             </div>
             
             {/* Floating action buttons */}
-            <div className="absolute bottom-4 right-4 flex gap-2">
+            <div className="absolute bottom-4 right-4 flex items-center gap-2">
+              {shareNotice && (
+                <span role="status" className="bg-black/70 text-white text-xs px-3 py-1.5 rounded-full">
+                  {shareNotice}
+                </span>
+              )}
               <motion.button
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
@@ -202,7 +210,7 @@ const NFTDisplayCard = ({
                 aria-label="Share this Kaiju"
                 className="w-10 h-10 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-full flex items-center justify-center text-gray-600 hover:text-kaiju-pink transition-colors shadow-lg"
               >
-                <Share2 className="w-4 h-4" />
+                <Share2 className="w-4 h-4" aria-hidden="true" />
               </motion.button>
               <motion.a
                 href={`https://opensea.io/assets/ethereum/0x102c527714ab7e652630cac7a30abb482b041fd0/${nft?.tokenId}`}
@@ -210,9 +218,10 @@ const NFTDisplayCard = ({
                 rel="noopener noreferrer"
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
+                aria-label="View this Kaiju on OpenSea (opens in a new tab)"
                 className="w-10 h-10 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-full flex items-center justify-center text-gray-600 hover:text-blue-600 transition-colors shadow-lg"
               >
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
               </motion.a>
             </div>
           </div>
@@ -225,16 +234,17 @@ const NFTDisplayCard = ({
               <span className="text-kaiju-pink font-mono text-lg font-bold">#{nft.tokenId}</span>
               {nft?.nfcId && (
                 <div className="flex flex-col gap-1">
-                  <span className="text-gray-500 font-mono text-sm bg-gray-100 px-2 py-1 rounded">
+                  <span className="text-gray-700 font-mono text-sm bg-gray-100 px-2 py-1 rounded">
                     NFC: {nft.nfcId}
                   </span>
                 </div>
               )}
             </div>
             
-            <h1 className="text-3xl font-black text-kaiju-navy mb-2">
+            {/* The page's own title is the h1; a result is a section of it. */}
+            <h2 className="text-3xl font-black text-kaiju-navy mb-2">
               {getDisplayName()}
-            </h1>
+            </h2>
             <p className="text-lg text-kaiju-pink font-medium flex items-center gap-2">
               <Database className="w-4 h-4" />
               Blockchain-Verified NFT
@@ -327,7 +337,7 @@ const NFTDisplayCard = ({
               <div className="flex items-start gap-2">
                 <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5" />
                 <div>
-                  <h4 className="font-semibold text-yellow-800 mb-1">Some details could not be loaded</h4>
+                  <h3 className="font-semibold text-yellow-800 mb-1">Some details could not be loaded</h3>
                   <div className="text-sm text-yellow-700">
                     This Kaiju exists on the blockchain, but its name, artwork and traits could not be loaded just now. Please try again shortly.
                   </div>
@@ -409,7 +419,7 @@ const SearchForm = ({ onSearch, isLoading }: { onSearch: (query: string) => void
 }
 
 export default function NFTLookupPage() {
-  const { results, isLoading, error, search, clear, retry } = useBlockchainNFTSearch()
+  const { results, isLoading, error, search, clear, retry, query: searchedFor } = useBlockchainNFTSearch()
   const [searchQuery, setSearchQuery] = useState('')
   const [hasSearched, setHasSearched] = useState(false)
 
@@ -418,32 +428,51 @@ export default function NFTLookupPage() {
   const nft = searchResult?.nft || null
   const openSeaData = searchResult?.openSeaData || null
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query)
-    setHasSearched(true)
-    search(query)
+  // The search is part of the address (/nft/?q=1600), so a result can be
+  // bookmarked, shared and reached from a search engine's search box.
+  const writeQueryToAddress = (query: string | null) => {
+    const url = new URL(window.location.href)
+    if (query) url.searchParams.set('q', query)
+    else url.searchParams.delete('q')
+    window.history.replaceState(window.history.state, '', url)
   }
 
-  const handleShare = async () => {
-    if (navigator.share && nft) {
-      try {
-        await navigator.share({
-          title: `${nft.ipfsData?.name || `Kaiju #${nft.tokenId}`} | CryptoKaiju`,
-          text: `Check out this CryptoKaiju NFT: ${nft.ipfsData?.name || `#${nft.tokenId}`}`,
-          url: window.location.href,
-        })
-      } catch (err) {
-        if (navigator.clipboard) {
-          navigator.clipboard.writeText(window.location.href)
-          alert('URL copied to clipboard!')
-        }
-      }
-    } else {
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(window.location.href)
-        alert('URL copied to clipboard!')
-      }
-    }
+  const handleSearch = (query: string) => {
+    const trimmed = query.trim()
+    setSearchQuery(trimmed)
+    setHasSearched(true)
+    writeQueryToAddress(trimmed || null)
+    search(trimmed)
+  }
+
+  const handleReset = () => {
+    setSearchQuery('')
+    setHasSearched(false)
+    writeQueryToAddress(null)
+    clear()
+  }
+
+  // Arriving with ?q=... runs that search straight away.
+  const startedFromAddress = useRef(false)
+  useEffect(() => {
+    if (startedFromAddress.current) return
+    startedFromAddress.current = true
+    const query = new URLSearchParams(window.location.search).get('q')?.trim()
+    if (!query) return
+    setSearchQuery(query.slice(0, 80))
+    setHasSearched(true)
+    search(query.slice(0, 80))
+  }, [search])
+
+  const { share, notice: shareNotice } = useShare()
+  // Share the Kaiju's own page: it has the name and artwork in its preview.
+  const handleShare = () => {
+    if (!nft) return
+    return share({
+      title: `${nft.ipfsData?.name || `Kaiju #${nft.tokenId}`} | CryptoKaiju`,
+      text: `Check out this CryptoKaiju NFT: ${nft.ipfsData?.name || `#${nft.tokenId}`}`,
+      url: `/kaiju/${nft.tokenId}/`,
+    })
   }
 
   return (
@@ -599,7 +628,7 @@ export default function NFTLookupPage() {
                         <>
                           <div className="text-red-500 text-xl font-bold mb-4">NFT Not Found</div>
                           <div className="text-gray-600 mb-6">
-                            There is no CryptoKaiju with "{searchQuery}" on the blockchain.
+                            There is no CryptoKaiju with "{searchedFor}" on the blockchain.
                           </div>
                         </>
                       ) : error.type === ErrorType.VALIDATION ? (
@@ -613,7 +642,7 @@ export default function NFTLookupPage() {
                         <>
                           <div className="text-red-500 text-xl font-bold mb-4">We could not check the blockchain</div>
                           <div className="text-gray-600 mb-6">
-                            The search for "{searchQuery}" did not get an answer, so we cannot say whether this Kaiju exists. Please try again.
+                            The search for "{searchedFor}" did not get an answer, so we cannot say whether this Kaiju exists. Please try again.
                           </div>
                           <button
                             onClick={retry}
@@ -624,11 +653,7 @@ export default function NFTLookupPage() {
                         </>
                       )}
                       <button
-                        onClick={() => {
-                          setSearchQuery('')
-                          setHasSearched(false)
-                          clear()
-                        }}
+                        onClick={handleReset}
                         className="bg-kaiju-pink text-white font-bold px-6 py-3 rounded-xl hover:bg-kaiju-red transition-colors"
                       >
                         Try Another Search
@@ -647,6 +672,7 @@ export default function NFTLookupPage() {
                         nft={nft}
                         openSeaData={openSeaData}
                         onShare={handleShare}
+                        shareNotice={shareNotice}
                       />
                     </motion.div>
                   )}
