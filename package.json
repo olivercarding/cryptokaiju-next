@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,7 +21,7 @@
     "contentful": "^10.15.1",
     "framer-motion": "^11.9.0",
     "lucide-react": "^0.513.0",
-    "next": "^15.5.31",
+    "next": "16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "thirdweb": "^5.67.0"
@@ -31,8 +31,8 @@
     "@types/node": "^20.19.9",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "eslint": "^8.57.1",
-    "eslint-config-next": "^15.5.31",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.7.2",
     "vitest": "^3.2.7"

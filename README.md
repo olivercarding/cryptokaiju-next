@@ -2,7 +2,7 @@
 
 The site at [cryptokaiju.io](https://cryptokaiju.io): collection pages, token lookup, minting and shipping claims for physical collectibles.
 
-Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS v4. Hosted on Vercel.
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4. Hosted on Vercel.
 
 ## Run it locally
 
