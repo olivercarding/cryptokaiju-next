@@ -18,6 +18,8 @@ Open http://localhost:3000.
 
 The only variable the app cannot start without is `NEXT_PUBLIC_THIRDWEB_CLIENT_ID`. `.env.example` lists every variable, what it is for and what happens when it is missing.
 
+The blog and Kaijudex need the Contentful settings; without them those pages show an error and `npm run build` fails. To work on other parts of the site without Contentful access, set `ALLOW_EMPTY_CONTENT=true` in `.env.local`.
+
 ## Commands
 
 | Command | What it does |
@@ -70,6 +72,11 @@ Airtable columns used: `Order Number`, `Status`, `Customer Name`, `Email`, `Phon
 
 Shipping rates live in `src/lib/shipping.ts` and are shared by the page and the API.
 
+## When a service fails
+
+- **Content (Contentful):** a failed read is an error, never "no content". Pages that are already published keep their last good copy, and a build stops instead of publishing an empty blog or Kaijudex.
+- **Health check:** `GET /api/health` reads each service once (orders table, content, marketplace, Ethereum, mint service) and answers 200 when all are fine, or 503 naming the ones that are not. The answer is reused for a minute. Point an uptime monitor at it and at the home page.
+
 ## Deployment
 
-Vercel builds and deploys `main`; pull requests get preview deployments. Environment variables are set in the Vercel project. Redirects for old URLs are in `vercel.json`.
+Vercel builds and deploys `main`; pull requests get preview deployments. Environment variables are set in the Vercel project. Redirects for old URLs are in `vercel.json`. A build fails if the Contentful settings are missing or Contentful cannot be read.
