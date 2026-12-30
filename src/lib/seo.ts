@@ -243,24 +243,6 @@ export function generateBatchMetadata(batch: LocalKaijuBatch): Metadata {
   }
 }
 
-// Dynamic metadata for parameterized routes (legacy - keeping for backward compatibility)
-export function generateKaijuMetadata(tokenId: string, kaijuName?: string): Metadata {
-  const title = kaijuName 
-    ? `${kaijuName} - Physical NFT #${tokenId} | Connected Collectible Details`
-    : `CryptoKaiju #${tokenId} - Physical NFT & Connected Object Details`
-    
-  const description = kaijuName
-    ? `View ${kaijuName}, a unique physical NFT and connected object. Verify NFC authentication, explore traits, and confirm blockchain ownership of this connected collectible.`
-    : `View CryptoKaiju #${tokenId} details including physical NFT verification, connected object authentication, and blockchain ownership records.`
-
-  return generatePageMetadata(`/kaiju/${tokenId}`, {
-    title,
-    description,
-    keywords: ['Physical NFT Details', 'Connected Object Info', 'NFC Verification', `CryptoKaiju ${tokenId}`],
-    ogImage: `/api/og/kaiju/${tokenId}` // Dynamic OG image
-  })
-}
-
 // Legacy function renamed to avoid conflicts
 export function generateLegacyBatchMetadata(slug: string, batchName?: string): Metadata {
   const title = batchName 

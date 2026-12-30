@@ -8,9 +8,13 @@ import Link from 'next/link'
 import Image from 'next/image'
 import Header from '@/components/layout/Header'
 import { useBlockchainKaiju } from '@/lib/hooks/useBlockchainCryptoKaiju'
+import type { KaijuNFT } from '@/lib/services/BlockchainCryptoKaijuService'
+import { ipfsProxyPath } from '@/lib/ipfsUrl'
 
 interface KaijuDetailsPageClientProps {
   tokenId: string
+  /** The token as read on the server, so the page arrives with its content. */
+  initialKaiju?: KaijuNFT | null
 }
 
 interface TraitData {
@@ -55,27 +59,29 @@ const TraitCard = ({ traitType, value, rarity }: {
   </motion.div>
 )
 
-export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClientProps) {
-  const { kaiju, openSeaData, isLoading, error } = useBlockchainKaiju(tokenId)
+export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }: KaijuDetailsPageClientProps) {
+  // The server normally supplies everything. The browser only reads the chain
+  // itself when the server could not get the token's metadata.
+  const needsLiveData = !initialKaiju?.ipfsData
+  const live = useBlockchainKaiju(needsLiveData ? tokenId : null)
+  const kaiju = live.kaiju ?? initialKaiju
+  const openSeaData = live.openSeaData
+  const isLoading = !kaiju && live.isLoading
+  const error = kaiju ? null : live.error
   const [activeTab, setActiveTab] = useState<'overview' | 'traits'>('overview')
   const [imageError, setImageError] = useState(false)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
+  const [shareNotice, setShareNotice] = useState<string | null>(null)
 
-  // Debug logging
-  useEffect(() => {
-    if (kaiju) {
-      console.log('🐛 Kaiju data:', { 
-        tokenId: kaiju.tokenId, 
-        batch: kaiju.batch,
-        openSeaData: openSeaData?.traits?.find((t: OpenSeaTrait) => t.trait_type?.toLowerCase() === 'batch')
-      })
-    }
-  }, [kaiju, openSeaData])
+  // Decorative particles use random positions, so they are added after the
+  // page has loaded to keep the server and browser HTML identical.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
 
   // Update page title when kaiju data loads
   useEffect(() => {
     if (kaiju?.ipfsData?.name) {
-      document.title = `${kaiju.ipfsData.name} | CryptoKaiju #${tokenId}`
+      document.title = `${kaiju.ipfsData.name} (#${tokenId}) | CryptoKaiju`
     }
   }, [kaiju, tokenId])
 
@@ -91,30 +97,11 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
       sources.push(openSeaData.image_url)
     }
     
-    // 2. SECOND: IPFS proxy (avoids CORS)
-    if (kaiju?.ipfsData?.image) {
-      let ipfsUrl = kaiju.ipfsData.image
-      if (ipfsUrl.startsWith('ipfs://')) {
-        const hash = ipfsUrl.replace('ipfs://', '')
-        sources.push(`/api/ipfs/${hash}`)
-      } else if (ipfsUrl.includes('/ipfs/')) {
-        const hash = ipfsUrl.split('/ipfs/')[1]
-        sources.push(`/api/ipfs/${hash}`)
-      }
-    }
-    
-    // 3. THIRD: Token URI via proxy if it's IPFS
-    if (kaiju?.tokenURI) {
-      if (kaiju.tokenURI.startsWith('ipfs://')) {
-        const hash = kaiju.tokenURI.replace('ipfs://', '')
-        sources.push(`/api/ipfs/${hash}`)
-      } else if (kaiju.tokenURI.includes('/ipfs/')) {
-        const hash = kaiju.tokenURI.split('/ipfs/')[1]
-        sources.push(`/api/ipfs/${hash}`)
-      }
-    }
-    
-    // 4. LAST: Fallback placeholder
+    // 2. SECOND: the artwork, through this site's IPFS proxy (avoids CORS)
+    const artwork = ipfsProxyPath(kaiju?.ipfsData?.image)
+    if (artwork) sources.push(artwork)
+
+    // 3. LAST: Fallback placeholder
     sources.push('/images/placeholder-kaiju.png')
     
     return sources
@@ -124,7 +111,6 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
   const currentSrc = imageSources[currentImageIndex] || '/images/placeholder-kaiju.png'
 
   const handleImageError = () => {
-    console.log(`Image failed: ${currentSrc}, trying next source...`)
     if (currentImageIndex < imageSources.length - 1) {
       setCurrentImageIndex(prev => prev + 1)
     } else {
@@ -179,11 +165,23 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
   }
 
   const formatDate = (timestamp: number): string => {
+    // Fixed time zone so the server and the browser print the same date.
     return new Date(timestamp * 1000).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
+      timeZone: 'UTC'
     })
+  }
+
+  const copyLink = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      setShareNotice('Link copied')
+    } catch {
+      setShareNotice('Could not copy the link')
+    }
+    setTimeout(() => setShareNotice(null), 3000)
   }
 
   const handleShare = async (): Promise<void> => {
@@ -191,24 +189,16 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
       try {
         await navigator.share({
           title: `${kaiju.ipfsData?.name || `Kaiju #${kaiju.tokenId}`} | CryptoKaiju`,
-          text: `Check out this amazing CryptoKaiju: ${kaiju.ipfsData?.name || `#${kaiju.tokenId}`}`,
+          text: `Check out this CryptoKaiju: ${kaiju.ipfsData?.name || `#${kaiju.tokenId}`}`,
           url: window.location.href,
         })
+        return
       } catch (err) {
-        console.log('Error sharing:', err)
-        // Fallback to copying URL
-        if (navigator.clipboard) {
-          navigator.clipboard.writeText(window.location.href)
-          alert('URL copied to clipboard!')
-        }
-      }
-    } else {
-      // Fallback for browsers that don't support Web Share API
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(window.location.href)
-        alert('URL copied to clipboard!')
+        // Closing the share sheet is not an error worth reporting.
+        if (err instanceof DOMException && err.name === 'AbortError') return
       }
     }
+    await copyLink()
   }
 
   if (isLoading) {
@@ -236,8 +226,8 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
         <Header />
         <div className="min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy flex items-center justify-center">
           <div className="text-center">
-            <div className="text-red-400 text-xl font-bold mb-4">Kaiju Not Found</div>
-            <div className="text-white/60 mb-8">The requested Kaiju does not exist in our database.</div>
+            <div className="text-red-400 text-xl font-bold mb-4">We could not load this Kaiju</div>
+            <div className="text-white/60 mb-8">The blockchain could not be reached just now. Please try again shortly.</div>
             <Link 
               href="/kaijudex"
               className="inline-flex items-center gap-2 bg-kaiju-pink text-white font-bold px-6 py-3 rounded-xl hover:bg-kaiju-red transition-colors"
@@ -280,7 +270,7 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
           </div>
 
           {/* Floating particles */}
-          {[...Array(15)].map((_, i) => (
+          {mounted && [...Array(15)].map((_, i) => (
             <motion.div
               key={i}
               className="absolute w-1 h-1 bg-kaiju-pink rounded-full opacity-60"
@@ -343,11 +333,17 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
                   )}
                   
                   {/* Floating action buttons */}
-                  <div className="absolute bottom-4 right-4 flex gap-2">
+                  <div className="absolute bottom-4 right-4 flex items-center gap-2">
+                    {shareNotice && (
+                      <span role="status" className="bg-black/70 text-white text-xs px-3 py-1.5 rounded-full">
+                        {shareNotice}
+                      </span>
+                    )}
                     <motion.button
                       whileHover={{ scale: 1.1 }}
                       whileTap={{ scale: 0.9 }}
                       onClick={handleShare}
+                      aria-label="Share this Kaiju"
                       className="w-10 h-10 bg-white/10 backdrop-blur-sm border border-white/20 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition-colors"
                     >
                       <Share2 className="w-4 h-4" />
@@ -399,7 +395,7 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
                 </div>
 
                 {/* Quick Stats */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className={`grid grid-cols-2 ${openSeaData?.rarity?.rank ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4`}>
                   <div className="bg-white/5 rounded-lg p-4 border border-white/10 backdrop-blur-sm">
                     <div className="flex items-center gap-2 text-white/60 text-sm font-mono mb-1">
                       <User className="w-4 h-4" />
@@ -414,7 +410,7 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
                     <div className="bg-white/5 rounded-lg p-4 border border-white/10 backdrop-blur-sm">
                       <div className="flex items-center gap-2 text-white/60 text-sm font-mono mb-1">
                         <Calendar className="w-4 h-4" />
-                        MINTED
+                        BORN
                       </div>
                       <div className="text-white font-bold text-sm">
                         {formatDate(kaiju.birthDate)}
@@ -432,15 +428,16 @@ export default function KaijuDetailsPageClient({ tokenId }: KaijuDetailsPageClie
                     </div>
                   </div>
                   
-                  <div className="bg-white/5 rounded-lg p-4 border border-white/10 backdrop-blur-sm">
-                    <div className="flex items-center gap-2 text-white/60 text-sm font-mono mb-1">
-                      <Star className="w-4 h-4" />
-                      RARITY
+                  {/* Shown only when a real rank is known. */}
+                  {openSeaData?.rarity?.rank && (
+                    <div className="bg-white/5 rounded-lg p-4 border border-white/10 backdrop-blur-sm">
+                      <div className="flex items-center gap-2 text-white/60 text-sm font-mono mb-1">
+                        <Star className="w-4 h-4" />
+                        RARITY
+                      </div>
+                      <div className="text-white font-bold">#{openSeaData.rarity.rank}</div>
                     </div>
-                    <div className="text-white font-bold">
-                      {openSeaData?.rarity?.rank ? `#${openSeaData.rarity.rank}` : 'Rare'}
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* External Links */}

@@ -193,11 +193,6 @@ export const howToSchema: JsonLdSchema = {
   name: 'How to Mint CryptoKaiju NFTs',
   description: 'Step-by-step guide to minting CryptoKaiju connected collectibles',
   image: 'https://cryptokaiju.io/images/how-to-mint.jpg',
-  estimatedCost: {
-    '@type': 'MonetaryAmount',
-    currency: 'ETH',
-    value: '0.055'
-  },
   supply: [
     'Ethereum wallet (MetaMask recommended)',
     'ETH for minting and gas fees'
@@ -227,53 +222,4 @@ export const howToSchema: JsonLdSchema = {
     }
   ],
   totalTime: 'PT10M'
-}
-
-// Product Schema for individual Kaiju
-export function createKaijuProductSchema(tokenId: string, name?: string): JsonLdSchema {
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: name || `CryptoKaiju #${tokenId}`,
-    description: `Unique CryptoKaiju NFT #${tokenId} with physical collectible counterpart featuring NFC authentication.`,
-    sku: `CK-${tokenId}`,
-    category: 'Digital Collectibles',
-    brand: {
-      '@type': 'Brand',
-      name: 'CryptoKaiju'
-    },
-    manufacturer: {
-      '@type': 'Organization',
-      name: 'CryptoKaiju'
-    },
-    material: 'Digital NFT + Physical Vinyl/Plush Toy',
-    additionalProperty: [
-      {
-        '@type': 'PropertyValue',
-        name: 'Blockchain',
-        value: 'Ethereum'
-      },
-      {
-        '@type': 'PropertyValue',
-        name: 'Token Standard', 
-        value: 'ERC-721'
-      },
-      {
-        '@type': 'PropertyValue',
-        name: 'Authentication',
-        value: 'NFC Chip'
-      }
-    ],
-    url: `https://cryptokaiju.io/kaiju/${tokenId}`,
-    image: `https://cryptokaiju.io/api/og/kaiju/${tokenId}`,
-    offers: {
-      '@type': 'Offer',
-      availability: 'https://schema.org/InStock',
-      priceCurrency: 'ETH',
-      seller: {
-        '@type': 'Organization',
-        name: 'CryptoKaiju'
-      }
-    }
-  }
 }

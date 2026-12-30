@@ -27,9 +27,6 @@ interface HeroSectionProps {
     type: string
     essence: string  // UPDATED: Changed from 'power' to 'essence'
   }>
-  stats?: {
-    boxesLeft: number
-  }
   onMint?: (quantity: number) => void
   onViewPossibilities?: () => void
 }
@@ -62,9 +59,6 @@ export default function HeroSection({
     { type: 'Plush', essence: 'Fire breathing' },
     { type: 'Vinyl', essence: 'Eternal rebirth' },
   ],
-  stats = {
-    boxesLeft: 427
-  },
   onMint,
   onViewPossibilities
 }: HeroSectionProps) {
@@ -97,6 +91,10 @@ export default function HeroSection({
   // Calculate costs using dynamic price from contract
   const pricePerBox = parseFloat(priceInETH)
   const totalMintCost = pricePerBox * numToMint
+  // Minting and reserving need the price read from the contract. While it is
+  // unknown nothing is offered for sale.
+  const priceKnown = priceInWei > BigInt(0)
+  const priceUnavailable = !isLoadingPrice && !priceKnown
 
   // Helper function to convert UserClaim to ContractClaim
   const convertToContractClaims = (claims: UserClaim[]): ContractClaim[] => {
@@ -489,7 +487,7 @@ export default function HeroSection({
                         
                         <motion.button
                           onClick={reserve}
-                          disabled={!plusActive || isPending || isReserving || isConfirming}
+                          disabled={!plusActive || isPending || isReserving || isConfirming || !priceKnown}
                           aria-label="Reserve one more box"
                           className="w-10 h-10 rounded-full bg-kaiju-pink text-white font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-kaiju-red transition-colors flex items-center justify-center"
                           whileHover={{ scale: 1.05 }}
@@ -512,7 +510,9 @@ export default function HeroSection({
                       <div className="bg-white/5 rounded-xl p-4 mb-4">
                         <div className="flex justify-between text-sm">
                           <span className="text-white/70">Total Cost:</span>
-                          <span className="text-white font-semibold">{totalMintCost.toFixed(3)} ETH</span>
+                          <span className="text-white font-semibold">
+                            {priceKnown ? `${totalMintCost.toFixed(3)} ETH` : 'Unavailable'}
+                          </span>
                         </div>
                         <div className="flex justify-between text-xs mt-1">
                           <span className="text-white/50">Reserved NFTs:</span>
@@ -539,20 +539,29 @@ export default function HeroSection({
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={handleMintClick}
-                      disabled={!account || isPending || isConfirming || numToMint === 0}
+                      disabled={!account || isPending || isConfirming || numToMint === 0 || !priceKnown}
                       className="w-full bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-black text-xl py-4 px-8 rounded-xl shadow-2xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isPending 
                         ? '⏳ MINTING...' 
                         : isConfirming
                         ? '⏳ CONFIRMING...'
+                        : priceUnavailable
+                        ? 'MINTING UNAVAILABLE'
                         : numToMint === 0
                         ? '⚡ CHECK AVAILABILITY'
                         : `⚡ MINT ${numToMint} MYSTERY BOX${numToMint > 1 ? 'ES' : ''}`
                       }
                     </motion.button>
 
-                    {!account && (
+                    {priceUnavailable && (
+                      <div role="status" className="text-center text-yellow-300 text-sm mt-2">
+                        The mint price could not be read from the blockchain, so minting is paused. Please try again
+                        shortly.
+                      </div>
+                    )}
+
+                    {!account && !priceUnavailable && (
                       <div className="text-center text-white/60 text-sm mt-2">
                         Connect your wallet to start minting
                       </div>
@@ -614,9 +623,11 @@ export default function HeroSection({
               ))}
             </div>
             <span className="text-white/80 text-sm font-medium">
-              {isLoadingSupply 
-                ? "Loading minted count..." 
-                : `${totalSupply.toLocaleString()} Kaiju minted • Reserve before they're gone`
+              {isLoadingSupply
+                ? "Loading minted count..."
+                : totalSupply !== null
+                ? `${totalSupply.toLocaleString()} Kaiju minted • Reserve before they're gone`
+                : "Reserve before they're gone"
               }
             </span>
           </div>
