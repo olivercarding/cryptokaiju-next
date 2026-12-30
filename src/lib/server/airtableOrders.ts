@@ -39,6 +39,21 @@ function tableUrl(config: AirtableConfig): string {
   return `https://api.airtable.com/v0/${encodeURIComponent(config.baseId)}/${encodeURIComponent(config.tableName)}`
 }
 
+/**
+ * Confirms the orders table can be read with the configured token. Throws
+ * OrderStoreConfigError or OrderStoreError; nothing from the table is kept.
+ */
+export async function checkOrderStore(signal?: AbortSignal): Promise<void> {
+  const config = getConfig()
+  const response = await fetch(`${tableUrl(config)}?maxRecords=1&pageSize=1`, {
+    headers: { Authorization: `Bearer ${config.apiKey}` },
+    cache: 'no-store',
+    signal,
+  })
+  await response.body?.cancel()
+  if (!response.ok) throw new OrderStoreError(response.status)
+}
+
 /** Quotes a value for use inside an Airtable formula. */
 export function formulaString(value: string): string {
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`

@@ -1,7 +1,7 @@
 // src/app/blog/[slug]/page.tsx - Use the right renderer
 import { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { getBlogPostBySlug } from '@/lib/contentful'
+import { getBlogPostBySlug, getBlogPosts } from '@/lib/contentful'
 import Header from '@/components/layout/Header'
 import EnhancedRichTextRenderer from '@/components/blog/EnhancedRichTextRenderer' // Use the enhanced one
 import { motion } from 'framer-motion'
@@ -16,9 +16,20 @@ interface BlogPostPageProps {
   }
 }
 
+// Posts are built ahead of time and refreshed every 5 minutes. If Contentful
+// cannot be read, the read throws and the stored copy of the post keeps being
+// served; an outage is never answered as "not found".
+export const revalidate = 300
+
+export async function generateStaticParams() {
+  const posts = await getBlogPosts(100)
+  return posts.map(post => ({ slug: post.fields.slug }))
+}
+
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const post = await getBlogPostBySlug(params.slug)
-  
+
+  // Only a post that really does not exist is a 404.
   if (!post) {
     notFound()
   }

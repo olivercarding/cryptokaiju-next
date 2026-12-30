@@ -63,41 +63,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ]
 
-  // Dynamic batch pages - WITH trailing slashes
-  let batchPages: MetadataRoute.Sitemap = []
-  
-  try {
-    const batches = await KaijuBatchService.getAllBatches()
-    
-    batchPages = batches.map(batch => ({
-      url: withTrailingSlash(`${baseUrl}/kaijudex/${batch.slug}`),
-      lastModified: new Date(),
-      changeFrequency: 'monthly' as const,
-      priority: batch.featured ? 0.8 : 0.6,
-    }))
-    
-    console.log(`📄 Generated sitemap with ${batchPages.length} batch pages`)
-  } catch (error) {
-    console.error('❌ Error generating batch pages for sitemap:', error)
-  }
+  // Batch and blog pages. If Contentful cannot be read this throws, which
+  // keeps the previous sitemap (or fails the build) instead of publishing one
+  // with those pages missing.
+  const batches = await KaijuBatchService.getAllBatches()
+  const batchPages: MetadataRoute.Sitemap = batches.map(batch => ({
+    url: withTrailingSlash(`${baseUrl}/kaijudex/${batch.slug}`),
+    lastModified: new Date(),
+    changeFrequency: 'monthly' as const,
+    priority: batch.featured ? 0.8 : 0.6,
+  }))
 
-  // Blog post pages - WITH trailing slashes
-  let blogPages: MetadataRoute.Sitemap = []
-  
-  try {
-    const blogPosts = await getBlogPosts(100) // Get up to 100 blog posts
-    
-    blogPages = blogPosts.map(post => ({
-      url: withTrailingSlash(`${baseUrl}/blog/${post.fields.slug}`),
-      lastModified: new Date(post.fields.publishDate || post.sys.updatedAt),
-      changeFrequency: 'monthly' as const,
-      priority: post.fields.featured ? 0.7 : 0.5,
-    }))
-    
-    console.log(`📄 Generated sitemap with ${blogPages.length} blog pages`)
-  } catch (error) {
-    console.error('❌ Error generating blog pages for sitemap:', error)
-  }
+  const blogPosts = await getBlogPosts(100)
+  const blogPages: MetadataRoute.Sitemap = blogPosts.map(post => ({
+    url: withTrailingSlash(`${baseUrl}/blog/${post.fields.slug}`),
+    lastModified: new Date(post.fields.publishDate || post.sys.updatedAt),
+    changeFrequency: 'monthly' as const,
+    priority: post.fields.featured ? 0.7 : 0.5,
+  }))
 
   // Individual Kaiju pages: exactly the tokens that exist on-chain (burned
   // and never-minted IDs are left out). If the chain cannot be read and no
@@ -118,7 +101,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Combine all pages
   const allPages = [...staticPages, ...batchPages, ...blogPages, ...kaijuPages]
   
-  console.log(`📄 Generated complete sitemap with ${allPages.length} total pages`)
   
   return allPages
 }

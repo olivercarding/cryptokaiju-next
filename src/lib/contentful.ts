@@ -12,30 +12,50 @@ import type { Document } from '@contentful/rich-text-types'
 /*  Environment setup                                                 */
 /* ------------------------------------------------------------------ */
 
+/** The Contentful settings this site needs are missing. */
+export class ContentfulConfigError extends Error {
+  constructor() {
+    super('Contentful is not configured: set CONTENTFUL_SPACE_ID and CONTENTFUL_ACCESS_TOKEN')
+    this.name = 'ContentfulConfigError'
+  }
+}
+
+/** Contentful could not be reached, or it refused the request. */
+export class ContentfulUnavailableError extends Error {
+  readonly cause?: unknown
+
+  constructor(message: string, cause?: unknown) {
+    super(message)
+    this.name = 'ContentfulUnavailableError'
+    this.cause = cause
+  }
+}
+
+export function hasContentfulSettings(): boolean {
+  return Boolean(process.env.CONTENTFUL_SPACE_ID && process.env.CONTENTFUL_ACCESS_TOKEN)
+}
+
+/**
+ * CI builds the site without content credentials. With
+ * ALLOW_EMPTY_CONTENT=true and no Contentful settings, content calls return
+ * "no content" instead of failing. The switch is ignored for production
+ * deployments, and it never hides a failed request.
+ */
+export function isEmptyContentAllowed(): boolean {
+  return process.env.ALLOW_EMPTY_CONTENT === 'true' && process.env.VERCEL_ENV !== 'production'
+}
+
 // Only create client on server side using dynamic import
 let contentfulClient: any = null
 
 async function getContentfulClient() {
-  if (typeof window !== 'undefined') {
-    // On client side, return null
-    return null
-  }
-
   if (!contentfulClient) {
-    if (!process.env.CONTENTFUL_SPACE_ID) {
-      throw new Error('CONTENTFUL_SPACE_ID environment variable is required')
-    }
-
-    if (!process.env.CONTENTFUL_ACCESS_TOKEN) {
-      throw new Error('CONTENTFUL_ACCESS_TOKEN environment variable is required')
-    }
-
     // Dynamic import to avoid including contentful in client bundle
     const { createClient } = await import('contentful')
-    
+
     contentfulClient = createClient({
-      space: process.env.CONTENTFUL_SPACE_ID,
-      accessToken: process.env.CONTENTFUL_ACCESS_TOKEN,
+      space: process.env.CONTENTFUL_SPACE_ID as string,
+      accessToken: process.env.CONTENTFUL_ACCESS_TOKEN as string,
       host:
         process.env.CONTENTFUL_PREVIEW === 'true'
           ? 'preview.contentful.com'
@@ -501,10 +521,6 @@ export function isValidKaijuBatch(entry: any): entry is KaijuBatch {
       discoveredDateType: typeof entry?.fields?.discoveredDate,
       discoveredDateValue: entry?.fields?.discoveredDate
     })
-  } else if (isValid && process.env.NODE_ENV === 'development') {
-    console.log('✅ Batch validation passed for:', entry?.fields?.name, {
-      hasCharDesc: !!entry?.fields?.characterDescription
-    })
   }
   
   return isValid
@@ -748,31 +764,70 @@ function sortPostsNewestFirst(items: BlogPost[]): BlogPost[] {
   )
 }
 
-async function safeContentfulCall<T>(
+let warnedAboutEmptyContent = false
+
+/** A short, safe description of why a Contentful request failed. */
+function failureReason(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const { status, sys, code, name } = error as {
+      status?: unknown
+      sys?: { id?: unknown }
+      code?: unknown
+      name?: unknown
+    }
+    const parts = [status, sys?.id, code].filter(part => typeof part === 'string' || typeof part === 'number')
+    if (parts.length > 0) return parts.join(' ')
+    if (typeof name === 'string') return name
+  }
+  return 'unknown error'
+}
+
+/**
+ * Runs one Contentful request.
+ *
+ * - A request that fails throws ContentfulUnavailableError. Pages must not
+ *   treat that as "no content": letting it propagate keeps the last good
+ *   copy of a page and makes a build fail loudly.
+ * - Missing settings throw ContentfulConfigError, unless empty content is
+ *   explicitly allowed (CI), in which case `empty` is returned.
+ * - "No such entry" is a normal answer and is returned by `operation`.
+ */
+async function contentfulCall<T>(
   operation: (client: any) => Promise<T>,
-  fallback: T,
+  empty: T,
   message: string,
 ): Promise<T> {
+  // Never called in the browser; kept so a stray import cannot throw there.
+  if (typeof window !== 'undefined') return empty
+
+  if (!hasContentfulSettings()) {
+    if (!isEmptyContentAllowed()) throw new ContentfulConfigError()
+    if (!warnedAboutEmptyContent) {
+      warnedAboutEmptyContent = true
+      console.warn('[contentful] No settings and ALLOW_EMPTY_CONTENT=true: building without content.')
+    }
+    return empty
+  }
+
   try {
     const client = await getContentfulClient()
-    
-    // Return fallback immediately if on client side or no client
-    if (!client) {
-      return fallback
-    }
-
     return await operation(client)
   } catch (error) {
-    console.error(`${message}:`, error)
+    throw new ContentfulUnavailableError(`${message}: ${failureReason(error)}`, error)
+  }
+}
 
-    if (process.env.NODE_ENV === 'development') {
-      console.error('Contentful error details:', {
-        message: error instanceof Error ? error.message : 'Unknown error',
-        stack: error instanceof Error ? error.stack : undefined,
-      })
-    }
-
-    return fallback
+/**
+ * Confirms Contentful answers with the configured settings. Throws
+ * ContentfulConfigError or ContentfulUnavailableError.
+ */
+export async function checkContentful(): Promise<void> {
+  if (!hasContentfulSettings()) throw new ContentfulConfigError()
+  try {
+    const client = await getContentfulClient()
+    await client.getEntries({ content_type: 'kaijuBatch', limit: 1, select: ['sys.id'] })
+  } catch (error) {
+    throw new ContentfulUnavailableError(`Contentful check failed: ${failureReason(error)}`, error)
   }
 }
 
@@ -784,7 +839,7 @@ export async function getBlogPosts(
   limit = 10,
   skip = 0,
 ): Promise<BlogPost[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -807,7 +862,7 @@ export async function getBlogPostBySlug(
     return null
   }
 
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -831,7 +886,7 @@ export async function getImageGalleryById(
     return null
   }
 
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const entry = await client.getEntry(id, { include: 2 })
       return isValidImageGallery(entry) ? entry : null
@@ -844,7 +899,7 @@ export async function getImageGalleryById(
 export async function getImageGalleries(
   limit = 10,
 ): Promise<ImageGallery[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'imageGallery',
@@ -861,7 +916,7 @@ export async function getImageGalleries(
 export async function getFeaturedBlogPosts(
   limit = 3,
 ): Promise<BlogPost[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -885,7 +940,7 @@ export async function getBlogPostsByTag(
     return []
   }
 
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -906,7 +961,7 @@ export async function searchBlogPosts(
 ): Promise<BlogPost[]> {
   if (!query.trim()) return []
 
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -922,7 +977,7 @@ export async function searchBlogPosts(
 }
 
 export async function getAllTags(): Promise<string[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -943,7 +998,7 @@ export async function getAllTags(): Promise<string[]> {
 }
 
 export async function getBlogPostsCount(): Promise<number> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -959,7 +1014,7 @@ export async function getBlogPostsCount(): Promise<number> {
 export async function getRecentBlogPosts(
   limit = 50,
 ): Promise<BlogPost[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'blogpost',
@@ -987,7 +1042,7 @@ export async function getRecentBlogPosts(
  * Get all Kaiju batches
  */
 export async function getAllKaijuBatches(): Promise<KaijuBatch[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'kaijuBatch',
@@ -1011,7 +1066,7 @@ export async function getKaijuBatchBySlug(slug: string): Promise<KaijuBatch | nu
     return null
   }
 
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'kaijuBatch',
@@ -1036,7 +1091,7 @@ export async function getKaijuBatchById(batchId: string): Promise<KaijuBatch | n
     return null
   }
 
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'kaijuBatch',
@@ -1056,7 +1111,7 @@ export async function getKaijuBatchById(batchId: string): Promise<KaijuBatch | n
  * Get Kaiju batches by type
  */
 export async function getKaijuBatchesByType(type: 'Plush' | 'Vinyl'): Promise<KaijuBatch[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'kaijuBatch',
@@ -1076,7 +1131,7 @@ export async function getKaijuBatchesByType(type: 'Plush' | 'Vinyl'): Promise<Ka
  * Get Kaiju batches by rarity
  */
 export async function getKaijuBatchesByRarity(rarity: 'Common' | 'Rare' | 'Ultra Rare' | 'Legendary'): Promise<KaijuBatch[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'kaijuBatch',
@@ -1096,7 +1151,7 @@ export async function getKaijuBatchesByRarity(rarity: 'Common' | 'Rare' | 'Ultra
  * Get featured Kaiju batches for homepage/SEO
  */
 export async function getFeaturedKaijuBatches(limit = 6): Promise<KaijuBatch[]> {
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'kaijuBatch',
@@ -1118,7 +1173,7 @@ export async function getFeaturedKaijuBatches(limit = 6): Promise<KaijuBatch[]> 
 export async function getKaijuBatchesBySeries(seriesName: string): Promise<KaijuBatch[]> {
   if (!seriesName) return []
 
-  return safeContentfulCall(
+  return contentfulCall(
     async (client) => {
       const res = await client.getEntries({
         content_type: 'kaijuBatch',

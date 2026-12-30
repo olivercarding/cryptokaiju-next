@@ -10,15 +10,9 @@ import { getContract, prepareContractCall, waitForReceipt } from "thirdweb"
 import { ethereum } from "thirdweb/chains"
 import { thirdwebClient, MERKLE_MINTER_ADDRESS, MERKLE_MINTER_ABI } from '@/lib/thirdweb'
 import { useTotalSupply } from '@/lib/hooks/useTotalSupply'
+import { CLAIM_API_URL, RELEASE_API_URL } from '@/lib/claimService'
 import { useMintPrice } from '@/lib/hooks/useMintPrice'
 import { browserStorage, confirmMint, recordMint, removeMint } from '@/lib/shippingClaims'
-
-// Service that reserves a mintable token and returns its merkle proof.
-const CLAIM_API_URL =
-  process.env.NEXT_PUBLIC_CLAIM_API_URL || 'https://us-central1-merkle-minter.cloudfunctions.net/claim'
-
-// Hands a reservation back. Present on newer versions of the claim service.
-const RELEASE_API_URL = /\/claim\/?$/.test(CLAIM_API_URL) ? CLAIM_API_URL.replace(/\/claim\/?$/, '/release') : null
 
 type Notice = { kind: 'error' | 'info'; text: string }
 
