@@ -391,14 +391,16 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
         )
       },
       [BLOCKS.HEADING_1]: (node: Node, children: React.ReactNode) => {
+        // The post title is the page's one main heading, so a "Heading 1" typed
+        // in the CMS keeps its size but is a second-level heading.
         const alignment = node.data?.align || 'left'
         const alignmentClass = alignment === 'center' ? 'text-center' : 
                               alignment === 'right' ? 'text-right' : 'text-left'
         
         return (
-          <h1 className={`text-4xl font-bold text-kaiju-navy mb-8 mt-12 leading-tight ${alignmentClass}`}>
+          <h2 className={`text-4xl font-bold text-kaiju-navy mb-8 mt-12 leading-tight ${alignmentClass}`}>
             {children}
-          </h1>
+          </h2>
         )
       },
       [BLOCKS.HEADING_2]: (node: Node, children: React.ReactNode) => {

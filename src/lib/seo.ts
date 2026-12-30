@@ -266,21 +266,53 @@ export function generateBatchMetadata(batch: LocalKaijuBatch): Metadata {
   }
 }
 
+/** True for a real currency code such as GBP or USD. "ETH" is not one. */
+export function isIsoCurrency(code: unknown): code is string {
+  if (typeof code !== 'string' || !/^[A-Z]{3}$/.test(code)) return false
+  try {
+    const supported = (Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf('currency')
+    return supported.includes(code)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The price of a batch, when it has one that can be stated: an amount above
+ * zero in a real currency. null otherwise. Nothing is assumed: a batch priced
+ * in ETH, or with no price entered, has no price here.
+ */
+export function batchPrice(batch: LocalKaijuBatch): { amount: number; currency: string } | null {
+  const amount = Number(batch.productInfo?.price)
+  const currency = batch.productInfo?.currency?.trim().toUpperCase()
+  if (!Number.isFinite(amount) || amount <= 0 || !isIsoCurrency(currency)) return null
+  return { amount, currency }
+}
+
+/** "new", "used" or "refurbished" when the CMS says so, otherwise null. */
+function batchCondition(batch: LocalKaijuBatch): 'new' | 'used' | 'refurbished' | null {
+  const condition = batch.productInfo?.condition?.trim().toLowerCase()
+  return condition === 'new' || condition === 'used' || condition === 'refurbished' ? condition : null
+}
+
 /**
  * Product details for link previews (price, availability, brand), as extra
- * metadata for a batch page. Only values the batch really has are included.
+ * tags in the document head. The values are the ones the Open Graph product
+ * vocabulary defines: "instock" or "oos", "new" / "used" / "refurbished".
  */
 export function batchProductMeta(batch: LocalKaijuBatch): Record<string, string> {
   const info = batch.productInfo
   const meta: Record<string, string> = {
-    'product:availability': batch.availability,
-    'product:condition': info?.condition || 'new',
+    'product:availability': batch.availability === 'Mintable' ? 'instock' : 'oos',
     'product:category': 'Collectibles',
     'product:brand': info?.brand || 'CryptoKaiju',
   }
-  if (info?.price) {
-    meta['product:price:amount'] = String(info.price)
-    meta['product:price:currency'] = info.currency || 'ETH'
+  const condition = batchCondition(batch)
+  if (condition) meta['product:condition'] = condition
+  const price = batchPrice(batch)
+  if (price) {
+    meta['product:price:amount'] = String(price.amount)
+    meta['product:price:currency'] = price.currency
   }
   if (info?.gtin) meta['product:retailer_item_id'] = info.gtin
   if (info?.mpn) meta['product:item_group_id'] = info.mpn
@@ -288,69 +320,90 @@ export function batchProductMeta(batch: LocalKaijuBatch): Record<string, string>
   return Object.fromEntries(Object.entries(meta).filter(([, value]) => typeof value === 'string' && value.trim() !== ''))
 }
 
-// 🆕 UPDATED: Generate JSON-LD structured data with rich text support
+/** Drops keys whose value is missing or blank, so no empty fields are published. */
+function withoutBlanks<T extends Record<string, unknown>>(record: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined && value !== null && value !== ''),
+  ) as Partial<T>
+}
+
+const CONDITION_URL = {
+  new: 'https://schema.org/NewCondition',
+  used: 'https://schema.org/UsedCondition',
+  refurbished: 'https://schema.org/RefurbishedCondition',
+} as const
+
+/**
+ * Data about a batch for search engines.
+ *
+ * A batch with a price in a real currency is described as a product on offer.
+ * One without (priced in ETH, or no longer sold here) is described as a
+ * creative work: search engines reject a product that has no price, and a
+ * made-up price would be worse.
+ */
 export function generateBatchStructuredData(batch: LocalKaijuBatch): object {
-  // Extract plain text for structured data
-  const characterDescriptionText = extractPlainText(batch.characterDescription)
-  
-  return {
+  const url = `${baseConfig.siteUrl}/kaijudex/${batch.slug}/`
+  const description = extractPlainText(batch.characterDescription)
+  const image = batch.images.physical[0] || (typeof batch.images.nft === 'string' ? batch.images.nft : batch.images.nft?.[0])
+  const series =
+    batch.series?.isPartOfSeries && batch.series.name
+      ? withoutBlanks({
+          '@type': 'CreativeWorkSeries',
+          name: batch.series.name,
+          description: extractPlainText(batch.series.description || ''),
+        })
+      : undefined
+  const price = batchPrice(batch)
+
+  if (!price) {
+    return withoutBlanks({
+      '@context': 'https://schema.org',
+      '@type': 'CreativeWork',
+      // Its own id, so it is not taken for the web page it is shown on.
+      '@id': `${url}#batch`,
+      name: batch.name,
+      description,
+      image,
+      url,
+      creator: { '@type': 'Organization', name: 'CryptoKaiju', url: baseConfig.siteUrl },
+      identifier: { '@type': 'PropertyValue', name: 'CryptoKaiju batch', value: `CK-${batch.id}` },
+      material: batch.type,
+      keywords: [batch.rarity, batch.type, 'NFC chip', 'Ethereum NFT'].filter(Boolean).join(', '),
+      isPartOf: series,
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    })
+  }
+
+  const condition = batchCondition(batch)
+  return withoutBlanks({
     '@context': 'https://schema.org',
     '@type': 'Product',
+    '@id': `${url}#batch`,
     name: batch.name,
-    description: characterDescriptionText,
-    image: batch.images.physical[0] || (typeof batch.images.nft === 'string' ? batch.images.nft : batch.images.nft?.[0]),
-    brand: {
-      '@type': 'Brand',
-      name: batch.productInfo?.brand || 'CryptoKaiju'
-    },
-    manufacturer: {
-      '@type': 'Organization',
-      name: batch.productInfo?.manufacturer || 'CryptoKaiju'
-    },
-    category: 'Digital Collectibles',
+    description,
+    image,
+    brand: { '@type': 'Brand', name: batch.productInfo?.brand || 'CryptoKaiju' },
+    manufacturer: { '@type': 'Organization', name: batch.productInfo?.manufacturer || 'CryptoKaiju' },
+    category: 'Collectibles',
     sku: `CK-${batch.id}`,
     gtin: batch.productInfo?.gtin,
     mpn: batch.productInfo?.mpn,
-    url: `${baseConfig.siteUrl}/kaijudex/${batch.slug}/`,
-    offers: {
+    url,
+    offers: withoutBlanks({
       '@type': 'Offer',
+      url,
+      price: price.amount,
+      priceCurrency: price.currency,
       availability: batch.availability === 'Mintable' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      price: batch.productInfo?.price,
-      priceCurrency: batch.productInfo?.currency || 'ETH',
-      itemCondition: `https://schema.org/${batch.productInfo?.condition === 'New' ? 'NewCondition' : 'UsedCondition'}`,
-      seller: {
-        '@type': 'Organization',
-        name: 'CryptoKaiju'
-      }
-    },
+      itemCondition: condition ? CONDITION_URL[condition] : undefined,
+      seller: { '@type': 'Organization', name: 'CryptoKaiju' },
+    }),
     additionalProperty: [
-      {
-        '@type': 'PropertyValue',
-        name: 'Rarity',
-        value: batch.rarity
-      },
-      {
-        '@type': 'PropertyValue',
-        name: 'Type',
-        value: batch.type
-      },
-      {
-        '@type': 'PropertyValue',
-        name: 'Estimated Supply',
-        value: batch.estimatedSupply
-      },
-      {
-        '@type': 'PropertyValue',
-        name: 'Authentication Method',
-        value: 'NFC Chip + Blockchain'
-      }
+      { '@type': 'PropertyValue', name: 'Rarity', value: batch.rarity },
+      { '@type': 'PropertyValue', name: 'Type', value: batch.type },
+      ...(batch.estimatedSupply ? [{ '@type': 'PropertyValue', name: 'Estimated Supply', value: batch.estimatedSupply }] : []),
+      { '@type': 'PropertyValue', name: 'Authentication Method', value: 'NFC Chip + Blockchain' },
     ],
-    ...(batch.series?.isPartOfSeries && {
-      isPartOf: {
-        '@type': 'CollectionPage',
-        name: batch.series.name,
-        description: extractPlainText(batch.series.description || '')
-      }
-    })
-  }
+    isPartOf: series,
+  })
 }

@@ -6,7 +6,7 @@ import { ArrowLeft, FileText, Scale, Shield } from 'lucide-react'
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
 import { TERMS_UPDATED, formatLegalDate } from '@/lib/legal'
-import { loopForever } from '@/lib/motion'
+import HeroBackdrop from '@/components/shared/HeroBackdrop'
 
 export default function TermsPage() {
   return (
@@ -16,17 +16,7 @@ export default function TermsPage() {
       <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* Dark Hero Section */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
-          {/* Animated background elements */}
-          <div className="absolute inset-0">
-            <motion.div 
-              className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_50%,theme(colors.kaiju-pink/20)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1, 1.2, 1],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ duration: 8, repeat: loopForever() }}
-            />
-          </div>
+          <HeroBackdrop particles={0} secondGlow={false} />
           
           <div className="relative z-10 max-w-7xl mx-auto px-6">
             {/* Back Navigation */}

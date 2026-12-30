@@ -31,6 +31,7 @@ import { browserStorage, getOpenClaims } from '@/lib/shippingClaims'
 import { ErrorHandler, ErrorType } from '@/lib/utils/errorHandling'
 import { ipfsProxyPath } from '@/lib/ipfsUrl'
 import { loopForever } from '@/lib/motion'
+import HeroBackdrop from '@/components/shared/HeroBackdrop'
 
 /* ------------------------------------------------------------------ */
 /* ---------------------  SIMPLIFIED KAIJU CARD  ------------------- */
@@ -287,47 +288,7 @@ export default function MyKaijuPage() {
       <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* HERO SECTION - CONSISTENT WITH SITE DESIGN */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
-          {/* Animated background elements */}
-          <div className="absolute inset-0">
-            <motion.div 
-              className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_50%,theme(colors.kaiju-pink/20)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1, 1.2, 1],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ duration: 8, repeat: loopForever() }}
-            />
-            <motion.div 
-              className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1.2, 1, 1.2],
-                opacity: [0.4, 0.2, 0.4]
-              }}
-              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
-            />
-          </div>
-
-          {/* Floating particles */}
-          {[...Array(15)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute w-1 h-1 bg-kaiju-pink rounded-full opacity-60"
-              style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-              }}
-              animate={{
-                y: [0, -100, 0],
-                opacity: [0, 1, 0],
-                scale: [0, 1, 0]
-              }}
-              transition={{
-                duration: Math.random() * 3 + 2,
-                repeat: loopForever(),
-                delay: Math.random() * 2,
-              }}
-            />
-          ))}
+          <HeroBackdrop />
           
           <div className="relative z-10 max-w-7xl mx-auto px-6">
             {/* Back Navigation */}
