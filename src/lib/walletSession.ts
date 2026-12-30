@@ -21,3 +21,15 @@ export function hasStoredWalletConnection(storage: { getItem(key: string): strin
 export function isWalletPage(pathname: string | null): boolean {
   return /^\/(my-kaiju|success)(\/|$)/.test(pathname ?? '')
 }
+
+/**
+ * Opens the wallet connection window by pressing the header's connect button,
+ * whichever form it is in (the light stand-in, or the real button once the
+ * wallet interface has loaded). False when there is no such button to press.
+ */
+export function openWalletConnect(root: Pick<Document, 'querySelector'> | null = typeof document === 'undefined' ? null : document): boolean {
+  const button = root?.querySelector<HTMLButtonElement>('[data-connect-wallet], .connect-button-container button, .tw-connect-wallet')
+  if (!button || button.disabled) return false
+  button.click()
+  return true
+}

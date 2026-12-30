@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findMintedTokenIds, KAIJU_NFT_ADDRESS, tokenUriToIpfsPath, type ReceiptLike } from '@/lib/mintLookup'
+import { findMintedTokenIds, KAIJU_NFT_ADDRESS, shapeReceipt, tokenUriToIpfsPath, type ReceiptLike } from '@/lib/mintLookup'
 
 const WALLET = '0x' + 'Aa'.repeat(20)
 const OTHER = '0x' + 'bb'.repeat(20)
@@ -47,5 +47,28 @@ describe('tokenUriToIpfsPath', () => {
     expect(tokenUriToIpfsPath('https://gateway.example/ipfs/QmAbc?x=1')).toBe('QmAbc')
     expect(tokenUriToIpfsPath('ipfs://QmAbc/1.json')).toBe('QmAbc/1.json')
     expect(tokenUriToIpfsPath('QmAbc')).toBe('QmAbc')
+  })
+})
+
+describe('shapeReceipt', () => {
+  const raw = (status: unknown, logs: unknown = [{ ...mintLog(WALLET, 1713), data: '0x' }, { address: OTHER, topics: [TRANSFER], data: '0x' }]) => ({
+    status,
+    logs,
+    blockNumber: '0x10',
+  })
+
+  it('turns a node receipt into the outcome and the Kaiju contract events', () => {
+    const shaped = shapeReceipt(raw('0x1'))
+    expect(shaped).toEqual({ status: 'success', logs: [mintLog(WALLET, 1713)] })
+    expect(lookup(shaped as ReceiptLike)).toEqual({ ok: true, tokenIds: [BigInt(1713)] })
+    expect(shapeReceipt(raw('0x0', []))).toEqual({ status: 'reverted', logs: [] })
+  })
+
+  it('gives no outcome for anything that is not clearly a receipt', () => {
+    // A mint is dropped from this browser when its receipt says "reverted",
+    // so an unreadable receipt must never be taken for one.
+    for (const value of [null, 'receipt', {}, raw(undefined), raw('0x2'), raw(1), raw('0x1', null), raw('0x1', [{ address: KAIJU_NFT_ADDRESS }]), raw('0x1', [{ address: KAIJU_NFT_ADDRESS, topics: [1] }])]) {
+      expect(shapeReceipt(value)).toBeNull()
+    }
   })
 })

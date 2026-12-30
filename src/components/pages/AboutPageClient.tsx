@@ -139,20 +139,22 @@ export default function AboutPageClient() {
               <h3 className="text-2xl font-bold text-kaiju-navy text-center mb-8">Groundbreaking Partnerships</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-2xl p-6 border-2 border-purple-200">
-                  <div className="flex justify-center mb-6">
-                    <img src="/logos/sandbox-logo.png" alt="The Sandbox" className="h-16 w-auto object-contain" />
+                  {/* No logo file for this partner is in the project, so the name is the heading.
+                      To use a logo, add it under public/images/ and put an <img> here as for Dapper Labs. */}
+                  <div className="flex items-center justify-center h-16 mb-6">
+                    <h4 className="text-2xl font-black tracking-tight text-kaiju-navy text-center">The Sandbox</h4>
                   </div>
-                  <h4 className="font-bold text-kaiju-navy mb-2 text-center">The Sandbox</h4>
                   <p className="text-sm text-kaiju-navy/70 text-center">
                     Created toys that unlock metaverse assets, wearables, and in-game characters.
                   </p>
                 </div>
                 
                 <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-2xl p-6 border-2 border-orange-200">
-                  <div className="flex justify-center mb-6">
-                    <img src="/logos/kings-logo.png" alt="Sacramento Kings" className="h-16 w-auto object-contain" />
+                  {/* No logo file for this partner is in the project, so the name is the heading.
+                      To use a logo, add it under public/images/ and put an <img> here as for Dapper Labs. */}
+                  <div className="flex items-center justify-center h-16 mb-6">
+                    <h4 className="text-2xl font-black tracking-tight text-kaiju-navy text-center">Sacramento Kings</h4>
                   </div>
-                  <h4 className="font-bold text-kaiju-navy mb-2 text-center">Sacramento Kings</h4>
                   <p className="text-sm text-kaiju-navy/70 text-center">
                     <strong>First physical crypto-collectible in professional sports</strong> with scavenger hunts offering exclusive experiences and prizes.
                   </p>

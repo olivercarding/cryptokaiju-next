@@ -19,7 +19,8 @@ import Link from 'next/link'
 import Image from 'next/image'
 import Header from '@/components/layout/Header'
 import SharedConnectButton from '@/components/shared/SharedConnectButton'
-import { useActiveAccount } from 'thirdweb/react'
+import { useActiveAccount, useActiveWalletConnectionStatus } from 'thirdweb/react'
+import { walletConfigured } from '@/lib/walletConfig'
 import {
   useBlockchainKaijuSearch,
 } from '@/lib/hooks/useBlockchainCryptoKaiju'
@@ -215,6 +216,9 @@ function useManualKaijuFetch() {
   const [kaijus, setKaijus] = useState<KaijuNFT[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The wallet whose answer (a list or an error) is on screen. Until it is the
+  // connected wallet the page shows "loading", never "no Kaiju found".
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null)
   // Only the latest request may change what is shown (the wallet can change mid-load).
   const latest = useRef(0)
 
@@ -230,7 +234,10 @@ function useManualKaijuFetch() {
       setError(ErrorHandler.normalize(e).userMessage)
       setKaijus([])
     } finally {
-      if (latest.current === run) setLoading(false)
+      if (latest.current === run) {
+        setAnsweredFor(addr)
+        setLoading(false)
+      }
     }
   }
 
@@ -239,9 +246,10 @@ function useManualKaijuFetch() {
     setKaijus([])
     setError(null)
     setLoading(false)
+    setAnsweredFor(null)
   }
 
-  return { kaijus, loading, error, fetchKaijus, clear }
+  return { kaijus, loading, error, answeredFor, fetchKaijus, clear }
 }
 
 /* ------------------------------------------------------------------ */
@@ -250,8 +258,11 @@ function useManualKaijuFetch() {
 export default function MyKaijuPage() {
   const account = useActiveAccount()
   const connected = !!account?.address
+  // True while a wallet connected on an earlier visit is being restored.
+  const reconnecting = useActiveWalletConnectionStatus() === 'connecting' && !connected
 
-  const { kaijus, loading, error, fetchKaijus, clear } = useManualKaijuFetch()
+  const { kaijus, loading: fetching, error, answeredFor, fetchKaijus, clear } = useManualKaijuFetch()
+  const loading = fetching || (connected && answeredFor !== account?.address)
 
   useEffect(() => {
     if (connected && account?.address) fetchKaijus(account.address)
@@ -347,8 +358,10 @@ export default function MyKaijuPage() {
                 </h1>
               </div>
               <p className="text-xl text-white/90 max-w-3xl mx-auto">
-                {connected 
+                {connected
                   ? "Your verified CryptoKaiju NFTs directly from the blockchain"
+                  : !walletConfigured
+                  ? "Collections cannot be shown right now"
                   : "Connect your wallet to view and manage your CryptoKaiju collection"
                 }
               </p>
@@ -364,13 +377,33 @@ export default function MyKaijuPage() {
               >
                 <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-8 border border-white/20">
                   <Database className="w-16 h-16 text-kaiju-pink-light mx-auto mb-4" />
-                  <h2 className="text-xl font-bold text-white mb-4 text-center">Connect Your Wallet</h2>
-                  <p className="text-white/80 mb-6 text-center">
-                    Connect your Ethereum wallet to view and manage your CryptoKaiju collection with instant blockchain verification.
-                  </p>
-                  <div className="flex justify-center">
-                    <SharedConnectButton variant="header" label="Connect Wallet" />
-                  </div>
+                  {walletConfigured ? (
+                    <>
+                      <div role="status">
+                        <h2 className="text-xl font-bold text-white mb-4 text-center">
+                          {reconnecting ? 'Reconnecting your wallet…' : 'Connect Your Wallet'}
+                        </h2>
+                      </div>
+                      <p className="text-white/80 mb-6 text-center">
+                        Connect your Ethereum wallet to view and manage your CryptoKaiju collection with instant blockchain verification.
+                      </p>
+                      <div className="flex justify-center">
+                        <SharedConnectButton variant="header" label="Connect Wallet" />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className="text-xl font-bold text-white mb-4 text-center">Wallet connection is unavailable</h2>
+                      <p className="text-white/80 mb-6 text-center">
+                        A wallet cannot be connected right now, so your collection cannot be listed. You can still look up any Kaiju by its token ID or NFC ID.
+                      </p>
+                      <div className="flex justify-center">
+                        <Link href="/nft/" className="inline-flex items-center bg-white text-kaiju-navy font-bold px-6 py-3 rounded-xl hover:bg-gray-100 transition-colors">
+                          Look up a Kaiju
+                        </Link>
+                      </div>
+                    </>
+                  )}
                 </div>
               </motion.div>
             )}
@@ -411,7 +444,7 @@ export default function MyKaijuPage() {
             )}
 
             {!connected ? null : loading ? (
-              <div className="text-center py-20">
+              <div className="text-center py-20" role="status">
                 <motion.div
                   animate={{ rotate: 360 }}
                   transition={{ duration: 2, repeat: loopForever(), ease: 'linear' }}
@@ -421,7 +454,7 @@ export default function MyKaijuPage() {
                 <div className="text-gray-600 mt-2">Reading your Kaiju from the CryptoKaiju contract</div>
               </div>
             ) : error ? (
-              <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-20">
+              <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-20" role="alert">
                 <AlertTriangle className="w-24 h-24 text-red-400 mx-auto mb-6" />
                 <h2 className="text-2xl font-bold text-red-600 mb-4">We could not load your collection</h2>
                 <div className="text-gray-600 mb-6 max-w-md mx-auto">{error}</div>

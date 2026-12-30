@@ -19,6 +19,42 @@ export const SELECTOR_TOKENS_OF = '0x5a3f2672' // tokensOf(address)
 export const SELECTOR_TOKEN_BY_INDEX = '0x4f6ccce7' // tokenByIndex(uint256)
 export const SELECTOR_TOTAL_SUPPLY = '0x18160ddd' // totalSupply()
 
+// The contract that sells mystery boxes.
+export const MERKLE_MINTER_ADDRESS =
+  process.env.NEXT_PUBLIC_MERKLE_MINTER_ADDRESS || '0x86153A0d9c060BE48A0cfc2daEed3Eee957C9DD7'
+export const SELECTOR_MINT_PRICE = '0x0446a91d' // pricePerNFTInETH()
+
+/** The contracts the site reads, by the name the browser uses for them. */
+export const READ_TARGETS = { kaiju: KAIJU_NFT_ADDRESS, minter: MERKLE_MINTER_ADDRESS } as const
+export type ReadTarget = keyof typeof READ_TARGETS
+export const isReadTarget = (value: unknown): value is ReadTarget =>
+  typeof value === 'string' && Object.prototype.hasOwnProperty.call(READ_TARGETS, value)
+
+/** Decodes a single uint256 answer (a price, a count). Null when malformed. */
+export function decodeUint(hex: string): bigint | null {
+  const data = hex.replace(/^0x/, '')
+  if (data.length !== 64 || !/^[0-9a-fA-F]+$/.test(data)) return null
+  return BigInt('0x' + data)
+}
+
+/**
+ * The home page's two numbers from the raw answers of totalSupply() and
+ * pricePerNFTInETH(). A number is null where the contract gave no usable
+ * answer; a price of zero counts as no answer, so nothing is ever offered
+ * for free by mistake.
+ */
+export function statsFromAnswers(
+  supplyHex: string | null | undefined,
+  priceHex: string | null | undefined
+): { mintPriceWei: bigint | null; totalSupply: number | null } {
+  const supply = supplyHex ? decodeUint(supplyHex) : null
+  const price = priceHex ? decodeUint(priceHex) : null
+  return {
+    mintPriceWei: price !== null && price > BigInt(0) ? price : null,
+    totalSupply: supply !== null && supply <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(supply) : null,
+  }
+}
+
 /** One 32-byte ABI word, as hex without a prefix. */
 export const word = (value: bigint | number) => BigInt(value).toString(16).padStart(64, '0')
 

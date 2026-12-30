@@ -5,6 +5,7 @@ import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { ComponentType } from 'react'
 import { motion, useInView, AnimatePresence } from 'framer-motion'
 import { useDialog } from '@/lib/hooks/useDialog'
+import { useShare } from '@/lib/hooks/useShare'
 import {
   ArrowLeft,
   ExternalLink,
@@ -337,6 +338,7 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
   const [lightboxImages, setLightboxImages] = useState<string[]>([])
   const [lightboxIndex, setLightboxIndex] = useState(0)
   const [showStickyCTA, setShowStickyCTA] = useState(false)
+  const { share, notice: shareNotice } = useShare()
 
   const heroRef = useRef<HTMLDivElement | null>(null)
   const isHeroInView = useInView(heroRef, { once: true })
@@ -456,10 +458,19 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
                     </a>
                   )}
 
-                  <button className="inline-flex items-center gap-3 bg-white/10 backdrop-blur-sm border border-white/20 text-white font-bold px-6 py-3 rounded-xl hover:bg-white/20 transition-all">
-                    <Share2 className="w-5 h-5" />
+                  <button
+                    type="button"
+                    onClick={() => share({ title: `${batch.name} | CryptoKaiju`, text: `${batch.name}, a CryptoKaiju collectible` })}
+                    className="inline-flex items-center gap-3 bg-white/10 backdrop-blur-sm border border-white/20 text-white font-bold px-6 py-3 rounded-xl hover:bg-white/20 transition-all"
+                  >
+                    <Share2 className="w-5 h-5" aria-hidden="true" />
                     Share
                   </button>
+                  {shareNotice && (
+                    <span role="status" className="self-center text-sm text-white bg-black/40 px-3 py-1.5 rounded-full">
+                      {shareNotice}
+                    </span>
+                  )}
                 </div>
               </motion.div>
 

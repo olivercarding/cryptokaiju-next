@@ -7,18 +7,14 @@
 // confused (see src/lib/kaijuLookup.ts). Names, artwork and traits come from
 // the token's metadata file on IPFS; OpenSea is only asked when that file
 // cannot be read.
-import { ethereum } from 'thirdweb/chains'
-import { eth_call, getRpcClient } from 'thirdweb/rpc'
-import { thirdwebClient } from '@/lib/thirdweb'
+import { readCalls } from '@/lib/chainRead'
 import { ErrorFactory, ErrorHandler } from '@/lib/utils/errorHandling'
-import { KAIJU_NFT_ADDRESS, MULTICALL3_ADDRESS, classifyQuery, decodeAggregate3, encodeAggregate3 } from '@/lib/kaijuAbi'
+import { KAIJU_NFT_ADDRESS, classifyQuery } from '@/lib/kaijuAbi'
 import {
-  ChainUnavailableError,
   mapPool,
   readToken,
   readTokenByNfc,
   readTokensOfOwner,
-  withTimeout,
   type CallMany,
   type ChainToken,
 } from '@/lib/kaijuLookup'
@@ -69,7 +65,7 @@ type Metadata = NonNullable<KaijuNFT['ipfsData']>
 const PRIMARY_IPFS_GATEWAY = 'https://cryptokaiju.mypinata.cloud/ipfs'
 const FALLBACK_IPFS_GATEWAYS = ['https://gateway.pinata.cloud/ipfs', 'https://ipfs.io/ipfs']
 
-const TIMEOUT_MS = { chain: 8_000, ipfsPrimary: 5_000, ipfsFallback: 8_000, openSea: 10_000 }
+const TIMEOUT_MS = { ipfsPrimary: 5_000, ipfsFallback: 8_000, openSea: 10_000 }
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const KEEP_MS = {
@@ -123,23 +119,12 @@ function traitsOf(attributes: unknown): Array<{ trait_type: string; value: unkno
 class BlockchainCryptoKaijuService {
   private readonly cache = new LookupCache({ storage: browserCacheStorage() })
   private readonly pending = new Map<string, Promise<unknown>>()
-  private rpc: ReturnType<typeof getRpcClient> | null = null
 
-  /** One request to the chain for any number of read calls. Bounded in time. */
-  private readonly callMany: CallMany = async calls => {
-    this.rpc ??= getRpcClient({ client: thirdwebClient, chain: ethereum })
-    const answer = await withTimeout(
-      eth_call(this.rpc, {
-        to: MULTICALL3_ADDRESS,
-        data: encodeAggregate3(KAIJU_NFT_ADDRESS, calls) as `0x${string}`,
-      }),
-      TIMEOUT_MS.chain,
-      'The blockchain request'
-    )
-    const answers = typeof answer === 'string' ? decodeAggregate3(answer, calls.length) : null
-    if (!answers) throw new ChainUnavailableError('Unexpected answer from the chain')
-    return answers
-  }
+  /**
+   * One request for any number of read calls. It goes to this site's own
+   * endpoint first and to the wallet provider second, each bounded in time.
+   */
+  private readonly callMany: CallMany = calls => readCalls('kaiju', calls)
 
   /** Requests for the same thing made at the same time share one answer. */
   private once<T>(key: string, run: () => Promise<T>): Promise<T> {

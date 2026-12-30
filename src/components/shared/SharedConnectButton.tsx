@@ -15,6 +15,18 @@ export default function SharedConnectButton({
   label = 'Connect Wallet',
   variant = 'inline',
 }: SharedConnectButtonProps) {
+  // Built without a wallet client ID: say so in place of the button. Pages
+  // that only read the blockchain are not affected.
+  if (!thirdwebClient) {
+    return (
+      <div className={className}>
+        <p role="status" data-wallet-unavailable className="inline-block rounded-xl border border-current px-4 py-2 text-sm font-medium opacity-80">
+          Wallet connection is unavailable right now
+        </p>
+      </div>
+    )
+  }
+
   /* ------------------------------------------------------------------ */
   /* literal helpers so TS keeps union types rather than widening        */
   /* ------------------------------------------------------------------ */
@@ -43,8 +55,9 @@ export default function SharedConnectButton({
     appMetadata: {
       name: 'CryptoKaiju',
       description: 'Collectible NFTs Linked to Toys',
-      url: 'https://cryptokaiju.com',
-      logoUrl: '/images/cryptokaiju-logo.png',
+      url: 'https://cryptokaiju.io',
+      // Shown inside wallet apps, so it has to be a full address.
+      logoUrl: 'https://cryptokaiju.io/images/cryptokaiju-logo.png',
     },
 
     // Extra styling only for the inline button

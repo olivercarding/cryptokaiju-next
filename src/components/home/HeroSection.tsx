@@ -13,6 +13,8 @@ import { useTotalSupply } from '@/lib/hooks/useTotalSupply'
 import { CLAIM_API_URL, RELEASE_API_URL } from '@/lib/claimService'
 import { useMintPrice } from '@/lib/hooks/useMintPrice'
 import { browserStorage, confirmMint, recordMint, removeMint } from '@/lib/shippingClaims'
+import { WALLET_UNAVAILABLE_MESSAGE, walletConfigured } from '@/lib/walletConfig'
+import { openWalletConnect } from '@/lib/walletSession'
 import { loopForever, scrollBehavior } from '@/lib/motion'
 
 type Notice = { kind: 'error' | 'info'; text: string }
@@ -81,7 +83,13 @@ export default function HeroSection({
   const { totalSupply, isLoading: isLoadingSupply } = useTotalSupply()
   
   // Fetch current mint price from contract
-  const { priceInETH, priceInWei, priceFormatted, isLoading: isLoadingPrice } = useMintPrice()
+  const { priceInETH, priceInWei, priceFormatted, isLoading: isLoadingPrice, retry: retryPrice } = useMintPrice()
+  const [isRetryingPrice, setIsRetryingPrice] = useState(false)
+  const handleRetryPrice = async () => {
+    setIsRetryingPrice(true)
+    await retryPrice()
+    setIsRetryingPrice(false)
+  }
 
   // Calculate costs using dynamic price from contract
   const pricePerBox = parseFloat(priceInETH)
@@ -193,8 +201,15 @@ export default function HeroSection({
   const handleMintClick = async () => {
     setNotice(null)
 
+    const client = thirdwebClient
+    if (!client) {
+      setNotice({ kind: 'error', text: WALLET_UNAVAILABLE_MESSAGE })
+      return
+    }
+
     if (!account) {
-      setNotice({ kind: 'info', text: 'Please connect your wallet first.' })
+      // The button reads "Connect wallet" in this state: open the connection window.
+      if (!openWalletConnect()) setNotice({ kind: 'info', text: 'Please connect your wallet first.' })
       return
     }
 
@@ -219,7 +234,7 @@ export default function HeroSection({
 
     try {
       const contract = getContract({
-        client: thirdwebClient,
+        client,
         chain: ethereum,
         address: MERKLE_MINTER_ADDRESS,
         abi: MERKLE_MINTER_ABI,
@@ -254,7 +269,7 @@ export default function HeroSection({
           setNotice({ kind: 'info', text: 'Transaction sent. Waiting for the network to confirm your mint...' })
 
           try {
-            const receipt = await waitForReceipt({ client: thirdwebClient, chain: ethereum, transactionHash: mintTxHash })
+            const receipt = await waitForReceipt({ client, chain: ethereum, transactionHash: mintTxHash })
 
             if (receipt.status !== 'success') {
               removeMint(storage, mintTxHash)
@@ -441,7 +456,9 @@ export default function HeroSection({
                   </div>
                 ) : (
                   <div className="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10 text-center">
-                    <div className="text-white/70 text-sm">Connect wallet to mint</div>
+                    <div className="text-white/70 text-sm" role={walletConfigured ? undefined : 'status'}>
+                      {walletConfigured ? 'Connect wallet to mint' : WALLET_UNAVAILABLE_MESSAGE}
+                    </div>
                   </div>
                 )}
 
@@ -534,31 +551,36 @@ export default function HeroSection({
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={handleMintClick}
-                      disabled={!account || isPending || isConfirming || numToMint === 0 || !priceKnown}
+                      disabled={!walletConfigured || isPending || isConfirming || !priceKnown || (!!account && numToMint === 0)}
                       className="w-full bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-black text-xl py-4 px-8 rounded-xl shadow-2xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isPending 
                         ? '⏳ MINTING...' 
                         : isConfirming
                         ? '⏳ CONFIRMING...'
-                        : priceUnavailable
+                        : priceUnavailable || !walletConfigured
                         ? 'MINTING UNAVAILABLE'
+                        : isLoadingPrice
+                        ? 'LOADING PRICE...'
+                        : !account
+                        ? 'CONNECT WALLET TO MINT'
                         : numToMint === 0
-                        ? '⚡ CHECK AVAILABILITY'
+                        ? 'PRESS + TO ADD A BOX'
                         : `⚡ MINT ${numToMint} MYSTERY BOX${numToMint > 1 ? 'ES' : ''}`
                       }
                     </motion.button>
 
                     {priceUnavailable && (
                       <div role="status" className="text-center text-yellow-300 text-sm mt-2">
-                        The mint price could not be read from the blockchain, so minting is paused. Please try again
-                        shortly.
-                      </div>
-                    )}
-
-                    {!account && !priceUnavailable && (
-                      <div className="text-center text-white/60 text-sm mt-2">
-                        Connect your wallet to start minting
+                        The mint price could not be read from the blockchain, so minting is paused.{' '}
+                        <button
+                          type="button"
+                          onClick={handleRetryPrice}
+                          disabled={isRetryingPrice}
+                          className="underline font-semibold hover:text-white disabled:opacity-60"
+                        >
+                          {isRetryingPrice ? 'Checking…' : 'Try again'}
+                        </button>
                       </div>
                     )}
                   </div>
