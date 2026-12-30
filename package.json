@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run lint && npm run typecheck && npm run test"
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "check:size": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
     "@contentful/rich-text-react-renderer": "^15.22.11",

@@ -4,6 +4,15 @@
 @theme {
   /* Primary Brand Colors (from style guide) */
   --color-kaiju-pink: oklch(0.65 0.35 0);        /* #ff005c - Bright pink */
+  /* The bright pink is too light to read as text on white, or to carry white
+     text (about 3.7:1). This deeper pink reaches 4.5:1 on white, on the light
+     grey and light pink page backgrounds, and under white text. Pink text and
+     solid pink fills use it; borders, glows and decoration keep the bright pink. */
+  --color-kaiju-pink-deep: #d4006f;
+  --text-color-kaiju-pink: var(--color-kaiju-pink-deep);
+  --background-color-kaiju-pink: var(--color-kaiju-pink-deep);
+  /* Pink for text on the navy and purple backgrounds, where the deep pink is too dark. */
+  --color-kaiju-pink-light: #ff8cc6;
   --color-kaiju-navy: oklch(0.32 0.10 265);      /* #1f2760 - Navy blue */
   --color-kaiju-red: oklch(0.53 0.27 25);        /* Red from logo */
   --color-kaiju-black: oklch(0.10 0.01 0);       /* Black from logo */
@@ -478,6 +487,64 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Keyboard focus is always visible. Two rings, so it shows on light and dark backgrounds. */
+:focus-visible {
+  outline: 3px solid var(--color-kaiju-navy);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--color-kaiju-white);
+}
+
+/* The wallet library styles its own buttons and removes their outline; put the ring back. */
+.connect-button-container button:focus-visible,
+.tw-connect-wallet:focus-visible,
+.tw-connected-wallet:focus-visible {
+  outline: 3px solid var(--color-kaiju-navy) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px var(--color-kaiju-white) !important;
+}
+
+/* A section reached through the skip link, or a heading focused by script, needs no ring. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* First stop for keyboard users: jumps past the header. Off screen until focused. */
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 10000;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.5rem;
+  background: var(--color-kaiju-navy);
+  color: var(--color-kaiju-white);
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+/* Visitors who asked their device for less motion: no smooth scrolling, and
+   stylesheet animations and transitions finish at once. Script-driven
+   animation is handled in src/lib/motion.ts and AppProviders. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 body {
   font-family: var(--font-primary);
   background-color: var(--color-kaiju-white);
@@ -517,8 +584,9 @@ body {
 [data-testid="connectwalletwidget-connected"] button,
 [data-testid="connectwalletwidget-disconnected"] button,
 button[data-connect-wallet],
+.connect-button-container button.tw-connect-wallet,
 button[aria-label*="Connect"] {
-  background-color: var(--color-kaiju-pink) !important;
+  background-color: var(--color-kaiju-pink-deep) !important;
   color: var(--color-kaiju-white) !important;
   border-radius: var(--radius-kaiju-pill) !important;
   padding: calc(var(--spacing) * 3) calc(var(--spacing) * 6) !important;
@@ -529,6 +597,14 @@ button[aria-label*="Connect"] {
   transition: all 150ms ease !important;
   font-size: 14px !important;
   min-height: auto !important;
+}
+
+/* The plain button shown until the wallet code loads is the same size as the
+   real one, so the header does not move when one replaces the other. */
+.connect-button-standin {
+  min-width: 165px;
+  height: 50px;
+  cursor: pointer;
 }
 
 [data-testid="connectwalletwidget-connected"] button:hover,

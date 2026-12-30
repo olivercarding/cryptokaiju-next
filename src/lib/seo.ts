@@ -266,6 +266,28 @@ export function generateBatchMetadata(batch: LocalKaijuBatch): Metadata {
   }
 }
 
+/**
+ * Product details for link previews (price, availability, brand), as extra
+ * metadata for a batch page. Only values the batch really has are included.
+ */
+export function batchProductMeta(batch: LocalKaijuBatch): Record<string, string> {
+  const info = batch.productInfo
+  const meta: Record<string, string> = {
+    'product:availability': batch.availability,
+    'product:condition': info?.condition || 'new',
+    'product:category': 'Collectibles',
+    'product:brand': info?.brand || 'CryptoKaiju',
+  }
+  if (info?.price) {
+    meta['product:price:amount'] = String(info.price)
+    meta['product:price:currency'] = info.currency || 'ETH'
+  }
+  if (info?.gtin) meta['product:retailer_item_id'] = info.gtin
+  if (info?.mpn) meta['product:item_group_id'] = info.mpn
+  if (batch.series?.isPartOfSeries && batch.series.name) meta['article:section'] = batch.series.name
+  return Object.fromEntries(Object.entries(meta).filter(([, value]) => typeof value === 'string' && value.trim() !== ''))
+}
+
 // 🆕 UPDATED: Generate JSON-LD structured data with rich text support
 export function generateBatchStructuredData(batch: LocalKaijuBatch): object {
   // Extract plain text for structured data

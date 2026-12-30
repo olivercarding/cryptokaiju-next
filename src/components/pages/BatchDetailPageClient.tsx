@@ -4,6 +4,7 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { ComponentType } from 'react'
 import { motion, useInView, AnimatePresence } from 'framer-motion'
+import { useDialog } from '@/lib/hooks/useDialog'
 import {
   ArrowLeft,
   ExternalLink,
@@ -31,6 +32,7 @@ import { BLOCKS, INLINES, MARKS } from '@contentful/rich-text-types'
 import type { Document as ContentfulDocument } from '@contentful/rich-text-types'
 import Header from '@/components/layout/Header'
 import { type LocalKaijuBatch } from '@/lib/contentful'
+import { loopForever } from '@/lib/motion'
 
 interface BatchDetailPageClientProps {
   batch: LocalKaijuBatch
@@ -116,54 +118,58 @@ function Lightbox(props: {
   onJumpTo: (index: number) => void
 }) {
   const { isOpen, onClose, images, currentIndex, onNavigate, onJumpTo } = props
+  const dialogRef = useDialog<HTMLDivElement>(isOpen, onClose)
 
   useEffect(() => {
     if (!isOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
       if (e.key === 'ArrowLeft') onNavigate('prev')
       if (e.key === 'ArrowRight') onNavigate('next')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isOpen, onClose, onNavigate])
+  }, [isOpen, onNavigate])
 
   if (!isOpen) return null
 
   return (
     <AnimatePresence>
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        ref={dialogRef} role="dialog" aria-modal="true" aria-label="Image viewer" tabIndex={-1}
         className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4" onClick={onClose}>
-        <button onClick={onClose} className="absolute top-4 right-4 text-white hover:text-kaiju-pink transition-colors z-10">
-          <X className="w-8 h-8" />
+        <button type="button" onClick={onClose} aria-label="Close image viewer"
+          className="absolute top-4 right-4 p-2 text-white hover:text-kaiju-pink-light transition-colors z-10">
+          <X className="w-8 h-8" aria-hidden="true" />
         </button>
 
         <div className="relative max-w-6xl max-h-full w-full" onClick={(e) => e.stopPropagation()}>
-          <Image src={images[currentIndex]} alt={`Image ${currentIndex + 1}`} width={1600} height={1200} className="w-full max-h-[70vh] object-contain" />
+          <Image src={images[currentIndex]} alt={`Image ${currentIndex + 1} of ${images.length}`} width={1600} height={1200}
+            sizes="100vw" className="w-full max-h-[70vh] object-contain" />
 
           {images.length > 1 && (
             <>
-              <button onClick={() => onNavigate('prev')}
-                className="absolute left-2 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors">
-                <ChevronLeft className="w-6 h-6" />
+              <button type="button" onClick={() => onNavigate('prev')} aria-label="Previous image"
+                className="absolute left-2 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/50 hover:bg-black/70 text-white transition-colors">
+                <ChevronLeft className="w-6 h-6" aria-hidden="true" />
               </button>
-              <button onClick={() => onNavigate('next')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors">
-                <ChevronRight className="w-6 h-6" />
+              <button type="button" onClick={() => onNavigate('next')} aria-label="Next image"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/50 hover:bg-black/70 text-white transition-colors">
+                <ChevronRight className="w-6 h-6" aria-hidden="true" />
               </button>
 
               <div className="mt-4 max-h-28 overflow-x-auto overflow-y-hidden">
-                <div className="flex gap-2">
+                <div className="flex gap-2 p-1">
                   {images.map((src, i) => (
-                    <button key={i} onClick={() => onJumpTo(i)}
-                      className={`relative w-24 h-24 flex-shrink-0 rounded-md overflow-hidden border ${i === currentIndex ? 'border-kaiju-pink' : 'border-white/20'}`}>
-                      <Image src={src} alt={`thumb ${i + 1}`} fill className="object-cover" />
+                    <button type="button" key={i} onClick={() => onJumpTo(i)}
+                      aria-label={`Show image ${i + 1}`} aria-current={i === currentIndex ? 'true' : undefined}
+                      className={`relative w-24 h-24 flex-shrink-0 rounded-md overflow-hidden border-2 ${i === currentIndex ? 'border-kaiju-pink' : 'border-white/20'}`}>
+                      <Image src={src} alt="" fill sizes="96px" className="object-cover" />
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/50 px-4 py-2 rounded-full text-white text-sm">
+              <div aria-live="polite" className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/70 px-4 py-2 rounded-full text-white text-sm">
                 {currentIndex + 1} of {images.length}
               </div>
             </>
@@ -187,46 +193,56 @@ function HeroImageGallery(props: {
   if (!images || images.length === 0) return null
   const labelKind = kind ?? 'physical'
   const countLabel = images.length === 1 ? '1 image' : `${images.length} images`
+  // Shown on hover or keyboard focus, and always on touch screens, which have no hover.
+  const stepButton = 'absolute top-1/2 -translate-y-1/2 bg-black/60 hover:bg-black/80 text-white p-3 rounded-full transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
 
   return (
     <div className="space-y-4">
-      <div className="relative aspect-square bg-white rounded-2xl p-8 shadow-2xl border border-gray-100 cursor-zoom-in overflow-hidden group"
-        onClick={() => onImageClick(currentIndex)}>
-        <Image src={images[currentIndex]} alt={`${title} ${currentIndex + 1}`} fill sizes="(min-width: 1024px) 33vw, 100vw"
-          className="object-contain transition-transform duration-300 group-hover:scale-105" />
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300 flex items-center justify-center">
-          <ZoomIn className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-        </div>
+      <div className="relative aspect-square bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden group">
+        <button type="button" onClick={() => onImageClick(currentIndex)}
+          aria-label={`Enlarge ${title} image ${currentIndex + 1} of ${images.length}`}
+          className="absolute inset-0 w-full h-full p-8 cursor-zoom-in">
+          <span className="relative block w-full h-full">
+            <Image src={images[currentIndex]} alt="" fill sizes="(min-width: 1024px) 33vw, 100vw"
+              className="object-contain transition-transform duration-300 group-hover:scale-105" />
+          </span>
+          <span className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300 flex items-center justify-center">
+            <ZoomIn aria-hidden="true" className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          </span>
+        </button>
 
         {images.length > 1 && (
           <>
-            <button onClick={(e) => { e.stopPropagation(); setCurrentIndex((p) => (p - 1 + images.length) % images.length) }}
-              className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/30 hover:bg-black/50 text-white p-2 rounded-full transition-colors opacity-0 group-hover:opacity-100">
-              <ChevronLeft className="w-4 h-4" />
+            <button type="button" aria-label={`Previous ${title} image`}
+              onClick={() => setCurrentIndex((p) => (p - 1 + images.length) % images.length)}
+              className={`left-2 ${stepButton}`}>
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
-            <button onClick={(e) => { e.stopPropagation(); setCurrentIndex((p) => (p + 1) % images.length) }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/30 hover:bg-black/50 text-white p-2 rounded-full transition-colors opacity-0 group-hover:opacity-100">
-              <ChevronRight className="w-4 h-4" />
+            <button type="button" aria-label={`Next ${title} image`}
+              onClick={() => setCurrentIndex((p) => (p + 1) % images.length)}
+              className={`right-2 ${stepButton}`}>
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </>
         )}
 
-        <div className={`absolute top-4 left-4 px-3 py-1 rounded-full text-sm font-bold text-white ${labelKind === 'nft' ? 'bg-kaiju-pink' : 'bg-kaiju-navy'}`}>
+        <div className={`pointer-events-none absolute top-4 left-4 px-3 py-1 rounded-full text-sm font-bold text-white ${labelKind === 'nft' ? 'bg-kaiju-pink' : 'bg-kaiju-navy'}`}>
           {labelKind === 'nft' ? 'Digital NFT' : 'Physical Product'}
         </div>
       </div>
 
       <div className="text-center">
-        <h4 className="font-semibold text-white">{title}</h4>
-        <p className="text-sm text-white/70">Click to zoom • {countLabel}</p>
+        <p className="font-semibold text-white">{title}</p>
+        <p className="text-sm text-white/80">Select the image to enlarge it • {countLabel}</p>
       </div>
 
       {images.length > 1 && (
-        <div className="flex gap-2 justify-center overflow-x-auto pb-2">
+        <div className="flex gap-2 justify-center overflow-x-auto p-1 pb-2">
           {images.map((image, index) => (
-            <button key={index} onClick={() => setCurrentIndex(index)}
-              className={`relative w-16 h-16 rounded-lg overflow-hidden border-2 transition-colors ${index === currentIndex ? 'border-kaiju-pink' : 'border-gray-200 hover:border-gray-300'}`}>
-              <Image src={image} alt={`${title} thumbnail ${index + 1}`} fill className="object-cover" />
+            <button type="button" key={index} onClick={() => setCurrentIndex(index)}
+              aria-label={`Show ${title} image ${index + 1}`} aria-current={index === currentIndex ? 'true' : undefined}
+              className={`relative w-16 h-16 flex-shrink-0 rounded-lg overflow-hidden border-2 transition-colors ${index === currentIndex ? 'border-kaiju-pink' : 'border-gray-200 hover:border-gray-300'}`}>
+              <Image src={image} alt="" fill sizes="64px" className="object-cover" />
             </button>
           ))}
         </div>
@@ -248,23 +264,24 @@ function InlineImageGallery(props: {
 
   return (
     <div className="my-8">
-      <h4 className="text-lg font-semibold text-kaiju-navy mb-4 flex items-center gap-2">
-        <Camera className="w-5 h-5 text-kaiju-pink" />
+      <h3 className="text-lg font-semibold text-kaiju-navy mb-4 flex items-center gap-2">
+        <Camera className="w-5 h-5 text-kaiju-pink" aria-hidden="true" />
         {title}
-      </h4>
+      </h3>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         {images.slice(0, 6).map((image, index) => (
-          <div key={index} className="relative aspect-square rounded-lg overflow-hidden cursor-pointer group bg-gray-100"
+          <button type="button" key={index} aria-label={`Enlarge ${title} image ${index + 1}`}
+            className="relative block w-full aspect-square rounded-lg overflow-hidden cursor-zoom-in group bg-gray-100"
             onClick={() => onImageClick(startIndex + index)}>
-            <Image src={image} alt={`${title} ${index + 1}`} fill className="object-cover transition-transform duration-300 group-hover:scale-110" />
-            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
-              <ZoomIn className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            </div>
-          </div>
+            <Image src={image} alt="" fill sizes="(min-width: 768px) 33vw, 50vw" className="object-cover transition-transform duration-300 group-hover:scale-110" />
+            <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
+              <ZoomIn aria-hidden="true" className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+            </span>
+          </button>
         ))}
       </div>
       {images.length > 6 && (
-        <p className="text-sm text-kaiju-navy/60 mt-2">Showing 6 of {images.length} images • View all in Gallery tab</p>
+        <p className="text-sm text-kaiju-navy/70 mt-2">Showing 6 of {images.length} images • View all in Gallery tab</p>
       )}
     </div>
   )
@@ -303,7 +320,7 @@ function InfoCard(props: {
         <div className="bg-kaiju-pink/10 p-2 rounded-lg">
           <Icon className="w-5 h-5 text-kaiju-pink" />
         </div>
-        <h3 className="font-bold text-kaiju-navy">{title}</h3>
+        <h2 className="font-bold text-kaiju-navy">{title}</h2>
       </div>
       <div className="space-y-3">{children}</div>
     </motion.div>
@@ -375,12 +392,12 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
     <>
       <Header />
 
-      <main className="text-kaiju-navy">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy">
         {/* Hero */}
         <section ref={heroRef} className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-24 lg:pt-32 pb-16">
           <div className="absolute inset-0">
             <motion.div className="absolute inset-0 bg-gradient-to-br from-kaiju-pink/10 via-transparent to-transparent"
-              animate={{ opacity: [0.3, 0.5, 0.3] }} transition={{ duration: 8, repeat: Infinity }} />
+              animate={{ opacity: [0.3, 0.5, 0.3] }} transition={{ duration: 8, repeat: loopForever() }} />
           </div>
 
           <div className="relative z-10 max-w-7xl mx-auto px-6">
@@ -403,7 +420,7 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
                 className="order-1 lg:col-span-4 space-y-6">
                 <div>
                   <div className="flex items-center gap-4 mb-4">
-                    <span className="text-kaiju-pink font-mono font-bold">#{batch.id}</span>
+                    <span className="text-kaiju-pink-light font-mono font-bold">#{batch.id}</span>
                     <span className={`px-3 py-1 rounded-full text-sm font-semibold ${batch.availability === 'Mintable' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
                       {batch.availability === 'Mintable' ? 'Available' : 'Secondary Only'}
                     </span>
@@ -421,11 +438,11 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4 border border-white/20">
-                    <div className="text-kaiju-pink text-sm font-medium">Type</div>
+                    <div className="text-kaiju-pink-light text-sm font-medium">Type</div>
                     <div className="text-white text-lg font-bold">{batch.type}</div>
                   </div>
                   <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4 border border-white/20">
-                    <div className="text-kaiju-pink text-sm font-medium">Supply</div>
+                    <div className="text-kaiju-pink-light text-sm font-medium">Supply</div>
                     <div className="text-white text-lg font-bold">~{batch.estimatedSupply}</div>
                   </div>
                 </div>
@@ -433,7 +450,7 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
                 <div className="flex flex-col sm:flex-row gap-4">
                   {batch.secondaryMarketUrl && (
                     <a href={batch.secondaryMarketUrl} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold px-6 py-3 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105">
+                      className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold px-6 py-3 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105">
                       <ExternalLink className="w-5 h-5" />
                       View on OpenSea
                     </a>
@@ -464,9 +481,10 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
               {tabs.map((tab) => {
                 const Icon = tab.icon
                 return (
-                  <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                  <button type="button" key={tab.id} onClick={() => setActiveTab(tab.id)}
+                    aria-pressed={activeTab === tab.id}
                     className={`flex items-center gap-2 px-4 py-3 rounded-lg font-medium transition-all ${activeTab === tab.id ? 'bg-kaiju-pink text-white shadow-lg' : 'text-kaiju-navy hover:bg-kaiju-pink/10'}`}>
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-4 h-4" aria-hidden="true" />
                     {tab.label}
                   </button>
                 )
@@ -598,19 +616,20 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
                   className="space-y-12">
                   {batch.images.physical.length > 0 && (
                     <div>
-                      <h3 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-3">
+                      <h2 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-3">
                         <div className="w-4 h-4 bg-kaiju-navy rounded-full" />
                         Physical Product ({batch.images.physical.length})
-                      </h3>
+                      </h2>
                       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                         {batch.images.physical.map((image, index) => (
-                          <div key={index} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group bg-gray-100 shadow-lg hover:shadow-xl transition-shadow"
+                          <button type="button" key={index} aria-label={`Enlarge physical product image ${index + 1}`}
+                            className="relative block w-full aspect-square rounded-xl overflow-hidden cursor-zoom-in group bg-gray-100 shadow-lg hover:shadow-xl transition-shadow"
                             onClick={() => openLightbox(batch.images.physical, index)}>
-                            <Image src={image} alt={`Physical product ${index + 1}`} fill className="object-cover transition-transform duration-300 group-hover:scale-110" />
-                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
-                              <ZoomIn className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                            </div>
-                          </div>
+                            <Image src={image} alt="" fill sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" className="object-cover transition-transform duration-300 group-hover:scale-110" />
+                            <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
+                              <ZoomIn aria-hidden="true" className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                            </span>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -618,19 +637,20 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
 
                   {nftImages.length > 0 && (
                     <div>
-                      <h3 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-3">
+                      <h2 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-3">
                         <div className="w-4 h-4 bg-kaiju-pink rounded-full" />
                         Digital NFT ({nftImages.length})
-                      </h3>
+                      </h2>
                       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                         {nftImages.map((image, index) => (
-                          <div key={index} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group bg-gradient-to-br from-kaiju-pink/10 to-kaiju-purple-light/10 shadow-lg hover:shadow-xl transition-shadow"
+                          <button type="button" key={index} aria-label={`Enlarge NFT image ${index + 1}`}
+                            className="relative block w-full aspect-square rounded-xl overflow-hidden cursor-zoom-in group bg-gradient-to-br from-kaiju-pink/10 to-kaiju-purple-light/10 shadow-lg hover:shadow-xl transition-shadow"
                             onClick={() => openLightbox(nftImages, index)}>
-                            <Image src={image} alt={`NFT ${index + 1}`} fill className="object-contain p-4 transition-transform duration-300 group-hover:scale-110" />
-                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
-                              <ZoomIn className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                            </div>
-                          </div>
+                            <Image src={image} alt="" fill sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" className="object-contain p-4 transition-transform duration-300 group-hover:scale-110" />
+                            <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
+                              <ZoomIn aria-hidden="true" className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                            </span>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -655,15 +675,16 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
         {allCategories.map((cat) => (
           <button
             key={cat}
+            type="button"
+            aria-pressed={enabledCats.has(cat)}
             onClick={() => toggleCat(cat)}
             className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm border ${
               enabledCats.has(cat)
                 ? 'bg-kaiju-pink text-white border-kaiju-pink'
                 : 'bg-white text-kaiju-navy border-gray-200'
             }`}
-            title={cat}
           >
-            <Filter className="w-3.5 h-3.5" /> {cat}
+            <Filter className="w-3.5 h-3.5" aria-hidden="true" /> {cat}
           </button>
         ))}
       </div>
@@ -672,6 +693,8 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
         {filteredPhotos.map((m, i) => (
           <div key={`${m.src}-${i}`} className="mb-4 break-inside-avoid">
             <button
+              type="button"
+              aria-label={`Enlarge ${batch.name} ${m.category} photo ${i + 1}`}
               onClick={() => {
                 const current = filteredPhotos.map((x) => x.src)
                 const startIndex = current.findIndex((s) => s === m.src)
@@ -681,9 +704,10 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
             >
               <Image
                 src={m.src}
-                alt={`${batch.name} ${m.category}`}
+                alt=""
                 width={900}
                 height={900}
+                sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                 className="w-full h-auto object-cover"
               />
             </button>

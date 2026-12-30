@@ -9,7 +9,7 @@ export default function KaijuError({ reset }: { error: Error; reset: () => void 
   return (
     <>
       <Header />
-      <main className="min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy flex items-center justify-center px-6">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy flex items-center justify-center px-6">
         <div className="text-center max-w-md" role="alert">
           <h1 className="text-white text-3xl font-bold mb-4">We could not load this Kaiju</h1>
           <p className="text-white/70 mb-8">

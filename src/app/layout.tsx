@@ -1,9 +1,7 @@
 import './globals.css'
 import { Open_Sans } from 'next/font/google'
 import type { Metadata } from 'next'
-import { ThirdwebProvider } from 'thirdweb/react'
-import { ethereum } from 'thirdweb/chains'
-import { thirdwebClient } from '@/lib/thirdweb'
+import AppProviders from '@/components/providers/AppProviders'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { Analytics } from '@vercel/analytics/react'
 import Footer from '@/components/layout/Footer'
@@ -115,9 +113,8 @@ export default function RootLayout({
       </head>
 
       <body>
-        {/* Thirdweb context uses the shared client so WalletConnect Core starts once */}
-        {/* @ts-expect-error thirdweb/react typings do not yet expose a "client" prop */}
-        <ThirdwebProvider client={thirdwebClient} activeChain={ethereum}>
+        <a href="#main-content" className="skip-link">Skip to main content</a>
+        <AppProviders>
           {/* Cookie choice. The tag container loads only after "Accept". */}
           <ConsentProvider>
             {children}
@@ -130,7 +127,7 @@ export default function RootLayout({
               are described in the privacy policy. */}
           <SpeedInsights />
           <Analytics />
-        </ThirdwebProvider>
+        </AppProviders>
       </body>
     </html>
   )

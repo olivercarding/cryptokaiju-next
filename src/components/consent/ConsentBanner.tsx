@@ -50,7 +50,7 @@ export default function ConsentBanner({ current, onAccept, onReject, onClose }: 
         <p className="mt-2 text-sm text-white/90 leading-relaxed">
           With your permission we use cookies from Google Analytics and X (Twitter) to measure visits and how our
           adverts perform. They stay off unless you accept, and the site works the same either way.{' '}
-          <Link href="/privacy/#cookies" className="underline hover:text-kaiju-pink">
+          <Link href="/privacy/#cookies" className="underline hover:text-kaiju-pink-light">
             Privacy policy
           </Link>
         </p>

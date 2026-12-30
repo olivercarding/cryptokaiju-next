@@ -6,6 +6,7 @@ import { ArrowLeft, HelpCircle, ChevronDown, ChevronUp, Zap, Shield, Package, Cr
 import Link from 'next/link'
 import { useState } from 'react'
 import Header from '@/components/layout/Header'
+import { CLOSED_PANEL, loopForever } from '@/lib/motion'
 
 interface FAQItem {
   question: string
@@ -250,7 +251,7 @@ export default function FAQPageClient() {
     <>
       <Header />
       
-      <main className="text-kaiju-navy overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* Dark Hero Section */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
           {/* Animated background elements */}
@@ -261,7 +262,7 @@ export default function FAQPageClient() {
                 scale: [1, 1.2, 1],
                 opacity: [0.3, 0.6, 0.3]
               }}
-              transition={{ duration: 8, repeat: Infinity }}
+              transition={{ duration: 8, repeat: loopForever() }}
             />
             <motion.div 
               className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
@@ -269,7 +270,7 @@ export default function FAQPageClient() {
                 scale: [1.2, 1, 1.2],
                 opacity: [0.4, 0.2, 0.4]
               }}
-              transition={{ duration: 10, repeat: Infinity, delay: 2 }}
+              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
             />
           </div>
 
@@ -289,7 +290,7 @@ export default function FAQPageClient() {
               }}
               transition={{
                 duration: Math.random() * 3 + 2,
-                repeat: Infinity,
+                repeat: loopForever(),
                 delay: Math.random() * 2,
               }}
             />
@@ -304,7 +305,7 @@ export default function FAQPageClient() {
             >
               <Link 
                 href="/"
-                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink transition-colors font-mono"
+                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink-light transition-colors font-mono"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back to Home
@@ -318,7 +319,7 @@ export default function FAQPageClient() {
               className="text-center"
             >
               <div className="flex items-center justify-center gap-3 mb-6">
-                <HelpCircle className="w-8 h-8 text-kaiju-pink" />
+                <HelpCircle className="w-8 h-8 text-kaiju-pink-light" />
                 <h1 className="text-4xl md:text-5xl font-black text-white">
                   Frequently Asked Questions
                 </h1>
@@ -343,7 +344,7 @@ export default function FAQPageClient() {
               >
                 {/* Section Header */}
                 <div className="flex items-center gap-3 mb-6">
-                  <div className="text-kaiju-pink">
+                  <div className="text-kaiju-pink" aria-hidden="true">
                     {section.icon}
                   </div>
                   <h2 className="text-2xl font-bold text-kaiju-navy">{section.title}</h2>
@@ -352,37 +353,49 @@ export default function FAQPageClient() {
                 {/* FAQ Items */}
                 <div className="space-y-4">
                   {section.items.map((item, itemIndex) => {
-                    const isOpen = openItems[`${sectionIndex}-${itemIndex}`]
+                    const isOpen = !!openItems[`${sectionIndex}-${itemIndex}`]
+                    const buttonId = `faq-${sectionIndex}-${itemIndex}`
+                    const panelId = `${buttonId}-answer`
                     
                     return (
                       <div
                         key={itemIndex}
                         className="bg-white rounded-2xl shadow-lg border-2 border-gray-100 overflow-hidden"
                       >
-                        <button
-                          onClick={() => toggleItem(sectionIndex, itemIndex)}
-                          className="w-full px-6 py-5 text-left flex items-center justify-between hover:bg-gray-50 transition-colors"
-                        >
-                          <h3 className="text-lg font-semibold text-kaiju-navy pr-4">
-                            {item.question}
-                          </h3>
-                          <div className="text-kaiju-pink flex-shrink-0">
-                            {isOpen ? (
-                              <ChevronUp className="w-5 h-5" />
-                            ) : (
-                              <ChevronDown className="w-5 h-5" />
-                            )}
-                          </div>
-                        </button>
+                        <h3>
+                          <button
+                            type="button"
+                            id={buttonId}
+                            aria-expanded={isOpen}
+                            aria-controls={panelId}
+                            onClick={() => toggleItem(sectionIndex, itemIndex)}
+                            className="w-full px-6 py-5 text-left flex items-center justify-between hover:bg-gray-50 transition-colors"
+                          >
+                            <span className="text-lg font-semibold text-kaiju-navy pr-4">
+                              {item.question}
+                            </span>
+                            <span className="text-kaiju-pink flex-shrink-0" aria-hidden="true">
+                              {isOpen ? (
+                                <ChevronUp className="w-5 h-5" />
+                              ) : (
+                                <ChevronDown className="w-5 h-5" />
+                              )}
+                            </span>
+                          </button>
+                        </h3>
                         
+                        {/* A closed answer is hidden from the keyboard and screen readers, so the links inside it cannot be reached. */}
                         <motion.div
+                          id={panelId}
+                          role="region"
+                          aria-labelledby={buttonId}
                           initial={false}
                           animate={{
                             height: isOpen ? 'auto' : 0,
                             opacity: isOpen ? 1 : 0
                           }}
                           transition={{ duration: 0.3 }}
-                          className="overflow-hidden"
+                          className={`overflow-hidden ${isOpen ? 'visible' : CLOSED_PANEL}`}
                         >
                           <div className="px-6 pb-6 text-gray-700 leading-relaxed">
                             {typeof item.answer === 'string' ? (
@@ -413,7 +426,7 @@ export default function FAQPageClient() {
                 </p>
                 <Link
                   href="/#hero"
-                  className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
+                  className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
                 >
                   <Zap className="w-5 h-5" />
                   Start Collecting

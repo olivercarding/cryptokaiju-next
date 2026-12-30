@@ -71,14 +71,15 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         dangerouslySetInnerHTML={createJsonLd(blogPostStructuredData(summarizeBlogPost(post)))}
       />
       <Header />
-      
+
+      <main id="main-content" tabIndex={-1}>
       {/* Hero Section */}
       <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy pt-32 pb-16">
         <div className="max-w-4xl mx-auto px-6">
           {/* Back Navigation */}
           <Link 
             href="/blog"
-            className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink transition-colors font-mono mb-8"
+            className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink-light transition-colors font-mono mb-8"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Blog
@@ -91,6 +92,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                 src={getAssetUrl(fields.featuredImage, { w: 1200, h: 600, fit: 'fill' }) || ''}
                 alt={getAssetTitle(fields.featuredImage) || title}
                 fill
+                sizes="(min-width: 896px) 848px, 100vw"
                 className="object-cover"
                 priority
               />
@@ -157,6 +159,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           </article>
         </div>
       </section>
+      </main>
     </>
   )
 }

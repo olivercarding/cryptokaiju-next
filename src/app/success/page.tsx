@@ -16,6 +16,7 @@ import { eth_getTransactionReceipt, getRpcClient } from 'thirdweb/rpc'
 import { ethereum } from 'thirdweb/chains'
 import { thirdwebClient, KAIJU_NFT_ADDRESS } from '@/lib/thirdweb'
 import Header from '@/components/layout/Header'
+import { firstInvalidField, shippingFormErrors, type ShippingFormErrors } from '@/lib/shippingForm'
 import SharedConnectButton from '@/components/shared/SharedConnectButton'
 import {
   SHIPPING_COUNTRIES as COUNTRIES,
@@ -47,7 +48,6 @@ const ETH_PRICE_URL = 'https://api.coingecko.com/api/v3/simple/price?ids=ethereu
 const SAVE_RETRY_DELAY_MS = 6000
 const SAVE_MAX_ATTEMPTS = 40 // about four minutes
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const TX_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/
 
 interface Payment {
@@ -63,7 +63,7 @@ const inputClass =
   'w-full p-3 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:border-kaiju-pink focus:outline-none'
 
 function Field({
-  id, label, value, onChange, required, type = 'text', placeholder, autoComplete, wide,
+  id, label, value, onChange, required, type = 'text', placeholder, autoComplete, wide, error,
 }: {
   id: string
   label: string
@@ -74,22 +74,30 @@ function Field({
   placeholder?: string
   autoComplete?: string
   wide?: boolean
+  /** What is wrong with this field, shown under it and read out with it. */
+  error?: string
 }) {
   return (
     <div className={wide ? 'md:col-span-2' : undefined}>
       <label htmlFor={id} className="block text-sm font-medium mb-2">
-        {label}{required ? ' *' : ''}
+        {label}{required ? <span aria-hidden="true"> *</span> : null}
       </label>
       <input
         id={id}
+        name={id}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={inputClass}
+        className={`${inputClass}${error ? ' border-red-300' : ''}`}
         placeholder={placeholder}
         autoComplete={autoComplete}
         required={required}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
       />
+      {error && (
+        <p id={`${id}-error`} className="mt-2 text-sm text-red-200">{error}</p>
+      )}
     </div>
   )
 }
@@ -98,7 +106,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Header />
-      <main className="pt-32 pb-16 px-6 min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy text-white">
+      <main id="main-content" tabIndex={-1} className="pt-32 pb-16 px-6 min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy text-white">
         {children}
       </main>
     </>
@@ -120,6 +128,7 @@ export default function SuccessPage() {
   const [confirmedSummary, setConfirmedSummary] = useState<{ count: number; estimatedDays: string } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<ShippingFormErrors>({})
   const [saveStatus, setSaveStatus] = useState<string | null>(null)
   const [price, setPrice] = useState<PriceState>({ status: 'loading' })
   const [lookupHash, setLookupHash] = useState('')
@@ -257,22 +266,25 @@ export default function SuccessPage() {
 
   const handleInputChange = (field: keyof OrderShippingInfo, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
+    // A field being corrected stops showing its error.
+    setFieldErrors(prev => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
   }
 
-  const formProblem = (): string | null => {
-    if (!formData.firstName.trim() || !formData.lastName.trim()) return 'Enter your first and last name.'
-    if (!EMAIL_PATTERN.test(formData.email.trim())) return 'Enter a valid email address.'
-    if (!formData.address1.trim() || !formData.city.trim() || !formData.postalCode.trim()) {
-      return 'Enter your street address, city and postal code.'
-    }
-    if (formData.country === 'OTHER' && !formData.countryName.trim()) return 'Enter your country.'
-    return null
-  }
-
+  // Each problem is shown beside its field; focus moves to the first one so
+  // keyboard and screen-reader users land where the fix is needed.
   const goToPayment = () => {
-    const problem = formProblem()
-    if (problem) {
-      setError(problem)
+    const problems = shippingFormErrors(formData)
+    const first = firstInvalidField(problems)
+    setFieldErrors(problems)
+    if (first) {
+      const count = Object.keys(problems).length
+      setError(count === 1 ? 'One field needs your attention.' : `${count} fields need your attention.`)
+      document.getElementById(first)?.focus()
       return
     }
     setError(null)
@@ -520,7 +532,7 @@ export default function SuccessPage() {
                 href={`https://etherscan.io/tx/${payment.txHash}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-kaiju-pink hover:text-white transition-colors font-mono text-sm break-all"
+                className="text-kaiju-pink-light hover:text-white transition-colors font-mono text-sm break-all"
               >
                 {payment.txHash}
               </a>
@@ -535,13 +547,13 @@ export default function SuccessPage() {
               {confirmedSummary && <li>Estimated delivery: {confirmedSummary.estimatedDays}.</li>}
             </ol>
             <p className="text-sm text-white/70 mt-4">
-              Keep your order number. Questions? <a className="text-kaiju-pink underline" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">Ask us on Discord</a>.
+              Keep your order number. Questions? <a className="text-kaiju-pink-light underline" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">Ask us on Discord</a>.
             </p>
           </div>
 
           <a
             href="/my-kaiju"
-            className="inline-block bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300"
+            className="inline-block bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300"
           >
             View My Collection
           </a>
@@ -554,7 +566,7 @@ export default function SuccessPage() {
     return (
       <Shell>
         <div className="max-w-2xl mx-auto text-center">
-          <Wallet className="w-16 h-16 text-kaiju-pink mx-auto mb-6" />
+          <Wallet className="w-16 h-16 text-kaiju-pink-light mx-auto mb-6" />
           <h1 className="text-3xl font-bold mb-4">Claim Your Physical Collectibles</h1>
           <p className="text-white/80 mb-8">
             Connect the wallet you minted with to enter shipping details for your Kaiju.
@@ -600,13 +612,13 @@ export default function SuccessPage() {
 
           <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20">
             <div className="flex items-center gap-3 mb-2">
-              <Search className="text-kaiju-pink" size={22} />
+              <Search className="text-kaiju-pink-light" size={22} />
               <h2 className="font-bold text-lg">Find my mint</h2>
             </div>
             <p className="text-white/80 text-sm mb-4">
               Minted on another device or browser? Paste your mint transaction hash and we will read your Kaiju from the blockchain.
               You can find it in your wallet&apos;s activity or on{' '}
-              <a className="text-kaiju-pink underline" href={`https://etherscan.io/address/${account.address}`} target="_blank" rel="noopener noreferrer">
+              <a className="text-kaiju-pink-light underline" href={`https://etherscan.io/address/${account.address}`} target="_blank" rel="noopener noreferrer">
                 Etherscan
               </a>.
             </p>
@@ -627,15 +639,15 @@ export default function SuccessPage() {
             <button
               onClick={handleLookup}
               disabled={lookupBusy || !lookupHash.trim()}
-              className="w-full mt-4 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold py-3 rounded-xl border-2 border-kaiju-pink/50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full mt-4 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold py-3 rounded-xl border-2 border-kaiju-pink/50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {lookupBusy ? 'Looking up...' : 'Find my Kaiju'}
             </button>
           </div>
 
           <p className="text-center text-white/70 text-sm mt-6">
-            Need help? <a className="text-kaiju-pink underline" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">Ask us on Discord</a>
-            {' '}or go <a className="text-kaiju-pink underline" href="/#hero">back to mint</a>.
+            Need help? <a className="text-kaiju-pink-light underline" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">Ask us on Discord</a>
+            {' '}or go <a className="text-kaiju-pink-light underline" href="/#hero">back to mint</a>.
           </p>
         </div>
       </Shell>
@@ -658,7 +670,7 @@ export default function SuccessPage() {
         </motion.div>
 
         {/* Progress Steps */}
-        <div className="flex justify-center mb-12" aria-label={`Step ${currentStep} of 3`}>
+        <div className="flex justify-center mb-12" role="img" aria-label={`Step ${currentStep} of 3`}>
           <div className="flex items-center space-x-4">
             {[1, 2, 3].map((step) => (
               <div key={step} className="flex items-center">
@@ -679,7 +691,7 @@ export default function SuccessPage() {
           <div className="lg:col-span-1">
             <div className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20 sticky top-8">
               <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-                <Package className="text-kaiju-pink" size={20} />
+                <Package className="text-kaiju-pink-light" size={20} />
                 Your Order
               </h2>
 
@@ -738,25 +750,29 @@ export default function SuccessPage() {
               {currentStep === 1 && (
                 <form onSubmit={(e) => { e.preventDefault(); goToPayment() }} noValidate>
                   <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
-                    <MapPin className="text-kaiju-pink" size={24} />
+                    <MapPin className="text-kaiju-pink-light" size={24} aria-hidden="true" />
                     Shipping Information
                   </h2>
 
+                  <p className="mb-6 text-sm text-white/80">Fields marked * are required.</p>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <Field id="firstName" label="First Name" required value={formData.firstName} onChange={v => handleInputChange('firstName', v)} autoComplete="given-name" />
-                    <Field id="lastName" label="Last Name" required value={formData.lastName} onChange={v => handleInputChange('lastName', v)} autoComplete="family-name" />
-                    <Field id="email" label="Email Address" required type="email" value={formData.email} onChange={v => handleInputChange('email', v)} autoComplete="email" />
-                    <Field id="phone" label="Phone Number" type="tel" value={formData.phone} onChange={v => handleInputChange('phone', v)} autoComplete="tel" />
-                    <Field id="address1" label="Street Address" required wide value={formData.address1} onChange={v => handleInputChange('address1', v)} autoComplete="address-line1" />
-                    <Field id="address2" label="Apartment, suite, etc." wide value={formData.address2} onChange={v => handleInputChange('address2', v)} autoComplete="address-line2" />
-                    <Field id="city" label="City" required value={formData.city} onChange={v => handleInputChange('city', v)} autoComplete="address-level2" />
-                    <Field id="state" label="State/Province" value={formData.state} onChange={v => handleInputChange('state', v)} autoComplete="address-level1" />
-                    <Field id="postalCode" label="Postal Code" required value={formData.postalCode} onChange={v => handleInputChange('postalCode', v)} autoComplete="postal-code" />
+                    <Field id="firstName" error={fieldErrors.firstName} label="First Name" required value={formData.firstName} onChange={v => handleInputChange('firstName', v)} autoComplete="given-name" />
+                    <Field id="lastName" error={fieldErrors.lastName} label="Last Name" required value={formData.lastName} onChange={v => handleInputChange('lastName', v)} autoComplete="family-name" />
+                    <Field id="email" error={fieldErrors.email} label="Email Address" required type="email" value={formData.email} onChange={v => handleInputChange('email', v)} autoComplete="email" />
+                    <Field id="phone" error={fieldErrors.phone} label="Phone Number" type="tel" value={formData.phone} onChange={v => handleInputChange('phone', v)} autoComplete="tel" />
+                    <Field id="address1" error={fieldErrors.address1} label="Street Address" required wide value={formData.address1} onChange={v => handleInputChange('address1', v)} autoComplete="address-line1" />
+                    <Field id="address2" error={fieldErrors.address2} label="Apartment, suite, etc." wide value={formData.address2} onChange={v => handleInputChange('address2', v)} autoComplete="address-line2" />
+                    <Field id="city" error={fieldErrors.city} label="City" required value={formData.city} onChange={v => handleInputChange('city', v)} autoComplete="address-level2" />
+                    <Field id="state" error={fieldErrors.state} label="State/Province" value={formData.state} onChange={v => handleInputChange('state', v)} autoComplete="address-level1" />
+                    <Field id="postalCode" error={fieldErrors.postalCode} label="Postal Code" required value={formData.postalCode} onChange={v => handleInputChange('postalCode', v)} autoComplete="postal-code" />
 
                     <div>
-                      <label htmlFor="country" className="block text-sm font-medium mb-2">Country *</label>
+                      <label htmlFor="country" className="block text-sm font-medium mb-2">Country<span aria-hidden="true"> *</span></label>
                       <select
                         id="country"
+                        name="country"
+                        autoComplete="country"
                         value={formData.country}
                         onChange={(e) => handleInputChange('country', e.target.value)}
                         className="w-full p-3 rounded-lg bg-white/10 border border-white/20 text-white focus:border-kaiju-pink focus:outline-none"
@@ -771,13 +787,14 @@ export default function SuccessPage() {
                     </div>
 
                     {formData.country === 'OTHER' && (
-                      <Field id="countryName" label="Which country?" required wide value={formData.countryName} onChange={v => handleInputChange('countryName', v)} autoComplete="country-name" />
+                      <Field id="countryName" error={fieldErrors.countryName} label="Which country?" required wide value={formData.countryName} onChange={v => handleInputChange('countryName', v)} autoComplete="country-name" />
                     )}
 
                     <div className="md:col-span-2">
                       <label htmlFor="specialInstructions" className="block text-sm font-medium mb-2">Special Instructions</label>
                       <textarea
                         id="specialInstructions"
+                        name="specialInstructions"
                         value={formData.specialInstructions}
                         onChange={(e) => handleInputChange('specialInstructions', e.target.value)}
                         className={inputClass}
@@ -807,7 +824,7 @@ export default function SuccessPage() {
 
                   <button
                     type="submit"
-                    className="w-full mt-4 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 flex items-center justify-center gap-3"
+                    className="w-full mt-4 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold text-lg py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 flex items-center justify-center gap-3"
                   >
                     Continue to Payment
                     <ArrowRight size={20} />
@@ -819,7 +836,7 @@ export default function SuccessPage() {
               {currentStep === 2 && (
                 <div>
                   <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
-                    <Wallet className="text-kaiju-pink" size={24} />
+                    <Wallet className="text-kaiju-pink-light" size={24} />
                     {payment ? 'Saving Your Order' : 'ETH Payment'}
                   </h2>
 
@@ -873,7 +890,7 @@ export default function SuccessPage() {
                         href={`https://etherscan.io/tx/${payment.txHash}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-kaiju-pink hover:text-white transition-colors font-mono text-sm break-all"
+                        className="text-kaiju-pink-light hover:text-white transition-colors font-mono text-sm break-all"
                       >
                         {payment.txHash}
                       </a>
@@ -906,7 +923,7 @@ export default function SuccessPage() {
                     <button
                       onClick={handlePay}
                       disabled={busy || (!payment && totalCostETH === null)}
-                      className="flex-1 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
+                      className="flex-1 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold text-lg py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
                     >
                       {busy ? (
                         <>

@@ -85,6 +85,7 @@ function ProductShowcaseBlock({ product }: { product: ProductShowcase }) {
                 src={getAssetUrl(fields.image, { w: 600, h: 600, fit: 'fill' }) || ''}
                 alt={getAssetTitle(fields.image) || name}
                 fill
+                sizes="(min-width: 768px) 33vw, 50vw"
                 className="object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />

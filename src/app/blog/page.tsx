@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 function BlogLoading() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy">
-      <main className="pt-32 pb-20">
+      <main id="main-content" tabIndex={-1} className="pt-32 pb-20">
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
             <div className="h-12 bg-white/20 rounded-lg mb-4 animate-pulse max-w-md mx-auto" />
@@ -74,7 +74,7 @@ export default async function BlogPage() {
   if (posts.length === 0) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy">
-        <main className="pt-32 pb-20 px-6">
+        <main id="main-content" tabIndex={-1} className="pt-32 pb-20 px-6">
           <div className="max-w-4xl mx-auto text-center">
             <h1 className="text-4xl font-bold text-white mb-6">No blog posts yet</h1>
             <p className="text-white/80 mb-8">We don't have any blog posts to show right now. Check back soon!</p>

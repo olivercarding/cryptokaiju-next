@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { motion, useMotionValue, useTransform } from 'framer-motion'
+import { loopForever } from '@/lib/motion'
 
 interface MysteryBoxProps {
   mysteryDesigns: Array<{
@@ -166,7 +167,7 @@ export default function MysteryBox({
             }}
             transition={{
               duration: 3,
-              repeat: Infinity,
+              repeat: loopForever(),
               delay: i * 0.4,
               ease: "easeInOut"
             }}
@@ -176,7 +177,7 @@ export default function MysteryBox({
         <motion.div
           className="relative w-full h-full flex items-center justify-center"
           animate={{ scale: isHovered ? [1, 1.03, 1] : 1 }}
-          transition={{ scale: { duration: 0.6, repeat: isHovered ? Infinity : 0 } }}
+          transition={{ scale: { duration: 0.6, repeat: isHovered ? loopForever() : 0 } }}
         >
           <div className="relative w-full h-full">
             {/* The complete box with glow and hover wobble */}
@@ -191,8 +192,8 @@ export default function MysteryBox({
               }}
               transition={{ 
                 filter: { duration: 1, ease: "easeInOut" },
-                rotateZ: { duration: 0.5, ease: "easeInOut", repeat: isHovered ? Infinity : 0 },
-                y: { duration: 0.5, ease: "easeInOut", repeat: isHovered ? Infinity : 0 }
+                rotateZ: { duration: 0.5, ease: "easeInOut", repeat: isHovered ? loopForever() : 0 },
+                y: { duration: 0.5, ease: "easeInOut", repeat: isHovered ? loopForever() : 0 }
               }}
             >
               <CompleteBox className="w-full h-full" />

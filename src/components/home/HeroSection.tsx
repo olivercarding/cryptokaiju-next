@@ -13,6 +13,7 @@ import { useTotalSupply } from '@/lib/hooks/useTotalSupply'
 import { CLAIM_API_URL, RELEASE_API_URL } from '@/lib/claimService'
 import { useMintPrice } from '@/lib/hooks/useMintPrice'
 import { browserStorage, confirmMint, recordMint, removeMint } from '@/lib/shippingClaims'
+import { loopForever, scrollBehavior } from '@/lib/motion'
 
 type Notice = { kind: 'error' | 'info'; text: string }
 
@@ -293,7 +294,7 @@ export default function HeroSection({
   const handleViewRewards = () => {
     const element = document.querySelector('#mysteries')
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth' })
+      element.scrollIntoView({ behavior: scrollBehavior() })
     }
     if (onViewPossibilities) {
       onViewPossibilities()
@@ -323,7 +324,7 @@ export default function HeroSection({
             scale: [1, 1.2, 1],
             opacity: [0.3, 0.6, 0.3]
           }}
-          transition={{ duration: 8, repeat: Infinity }}
+          transition={{ duration: 8, repeat: loopForever() }}
         />
         <motion.div 
           className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
@@ -331,7 +332,7 @@ export default function HeroSection({
             scale: [1.2, 1, 1.2],
             opacity: [0.4, 0.2, 0.4]
           }}
-          transition={{ duration: 10, repeat: Infinity, delay: 2 }}
+          transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
         />
       </div>
 
@@ -351,7 +352,7 @@ export default function HeroSection({
           }}
           transition={{
             duration: Math.random() * 3 + 2,
-            repeat: Infinity,
+            repeat: loopForever(),
             delay: Math.random() * 2,
           }}
         />
@@ -368,7 +369,7 @@ export default function HeroSection({
             >
               <h1 className="text-4xl md:text-5xl xl:text-6xl font-black mb-4 tracking-tight text-white leading-tight">
                 <span className="block">CryptoKaiju</span>
-                <span className="block bg-gradient-to-r from-kaiju-pink to-kaiju-purple-light bg-clip-text text-transparent">
+                <span className="block bg-gradient-to-r from-kaiju-pink-deep to-kaiju-purple-light bg-clip-text text-transparent">
                   MYSTERY BOXES
                 </span>
               </h1>
@@ -412,7 +413,7 @@ export default function HeroSection({
               <div className="hidden lg:block">
                 <h1 className="text-4xl md:text-5xl xl:text-6xl font-black mb-4 tracking-tight text-white leading-tight">
                   <span className="block">CryptoKaiju</span>
-                  <span className="block bg-gradient-to-r from-kaiju-pink to-kaiju-purple-light bg-clip-text text-transparent">
+                  <span className="block bg-gradient-to-r from-kaiju-pink-deep to-kaiju-purple-light bg-clip-text text-transparent">
                     MYSTERY BOXES
                   </span>
                 </h1>
@@ -456,7 +457,7 @@ export default function HeroSection({
                       </div>
                       <div className="text-center sm:text-right">
                         <div className="text-white/60 text-sm">Discover your</div>
-                        <div className="text-xl font-bold text-kaiju-pink">Mystery Kaiju</div>
+                        <div className="text-xl font-bold text-kaiju-pink-light">Mystery Kaiju</div>
                       </div>
                     </div>
 
@@ -534,7 +535,7 @@ export default function HeroSection({
                       whileTap={{ scale: 0.98 }}
                       onClick={handleMintClick}
                       disabled={!account || isPending || isConfirming || numToMint === 0 || !priceKnown}
-                      className="w-full bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-black text-xl py-4 px-8 rounded-xl shadow-2xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-black text-xl py-4 px-8 rounded-xl shadow-2xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isPending 
                         ? '⏳ MINTING...' 
@@ -612,7 +613,7 @@ export default function HeroSection({
                   key={i}
                   className="w-1.5 h-1.5 bg-kaiju-pink rounded-full"
                   animate={{ opacity: [0.3, 1, 0.3] }}
-                  transition={{ duration: 1.5, repeat: Infinity, delay: i * 0.2 }}
+                  transition={{ duration: 1.5, repeat: loopForever(), delay: i * 0.2 }}
                 />
               ))}
             </div>

@@ -34,3 +34,5 @@ jobs:
           # Ignored on production deployments; never set this in Vercel.
           ALLOW_EMPTY_CONTENT: 'true'
           NEXT_TELEMETRY_DISABLED: '1'
+      # Fails if a page's JavaScript has grown past its budget.
+      - run: npm run check:size

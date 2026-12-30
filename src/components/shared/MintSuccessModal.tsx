@@ -7,6 +7,8 @@ import { X, Package, Sparkles, ArrowRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { browserStorage, updateClaimNfts } from '@/lib/shippingClaims'
 import { tokenUriToIpfsPath } from '@/lib/mintLookup'
+import { loopForever, prefersReducedMotion } from '@/lib/motion'
+import { useDialog } from '@/lib/hooks/useDialog'
 
 interface NFTMetadata {
   name: string
@@ -98,7 +100,8 @@ export default function MintSuccessModal({
 
   // Auto-cycle through multiple NFTs
   useEffect(() => {
-    if (nftsWithMetadata.length <= 1) return
+    // Visitors who asked for reduced motion page through with the buttons instead.
+    if (nftsWithMetadata.length <= 1 || prefersReducedMotion()) return
 
     const interval = setInterval(() => {
       setCurrentNFTIndex((prev) => (prev + 1) % nftsWithMetadata.length)
@@ -116,6 +119,8 @@ export default function MintSuccessModal({
     router.push('/success')
   }
 
+  const dialogRef = useDialog<HTMLDivElement>(isOpen, onClose)
+
   if (!isOpen) return null
 
   return (
@@ -132,15 +137,22 @@ export default function MintSuccessModal({
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.8, opacity: 0, y: 50 }}
           transition={{ type: "spring", damping: 25, stiffness: 300 }}
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mint-success-title"
+          tabIndex={-1}
           className="relative max-w-2xl w-full max-h-[90vh] overflow-y-auto bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy rounded-3xl border-4 border-kaiju-pink/50 shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Close button */}
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 flex items-center justify-center text-white hover:bg-white/20 transition-colors"
+            aria-label="Close"
+            className="absolute top-4 right-4 z-10 w-11 h-11 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 flex items-center justify-center text-white hover:bg-white/20 transition-colors"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
 
           {/* Content */}
@@ -153,21 +165,22 @@ export default function MintSuccessModal({
               className="mb-6"
             >
               <div className="inline-flex items-center gap-3 bg-green-500/20 backdrop-blur-sm rounded-full px-6 py-3 border border-green-400/30">
-                <Sparkles className="text-green-400" size={24} />
-                <span className="text-green-400 font-bold text-lg">Mint Successful!</span>
-                <Sparkles className="text-green-400" size={24} />
+                <Sparkles className="text-green-400" size={24} aria-hidden="true" />
+                <span className="text-green-300 font-bold text-lg">Mint Successful!</span>
+                <Sparkles className="text-green-400" size={24} aria-hidden="true" />
               </div>
             </motion.div>
 
             {/* Title */}
-            <motion.h1
+            <motion.h2
+              id="mint-success-title"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
               className="text-3xl md:text-4xl font-black text-white mb-2"
             >
               Your Mystery {mintedNFTs.length > 1 ? 'Kaijus' : 'Kaiju'} Revealed!
-            </motion.h1>
+            </motion.h2>
 
             <motion.p
               initial={{ opacity: 0, y: 20 }}
@@ -209,7 +222,7 @@ export default function MintSuccessModal({
                   }}
                   transition={{
                     duration: 3,
-                    repeat: Infinity,
+                    repeat: loopForever(),
                     ease: "easeInOut"
                   }}
                 />
@@ -228,7 +241,7 @@ export default function MintSuccessModal({
                     className="relative"
                   >
                     {/* Glow effect */}
-                    <div className="absolute inset-0 bg-gradient-to-r from-kaiju-pink to-kaiju-purple-light rounded-xl blur-xl opacity-50 scale-110"></div>
+                    <div className="absolute inset-0 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-purple-light rounded-xl blur-xl opacity-50 scale-110"></div>
                     
                     <img
                       src={currentNFT.metadata?.image || '/images/placeholder-kaiju.png'}
@@ -248,9 +261,9 @@ export default function MintSuccessModal({
                     transition={{ delay: 0.8 }}
                     className="mt-6"
                   >
-                    <h2 className="text-2xl font-bold text-white mb-2">
+                    <h3 className="text-2xl font-bold text-white mb-2">
                       {currentNFT.metadata?.name || 'Mystery Kaiju'}
-                    </h2>
+                    </h3>
                     <p className="text-white/70 mb-4 text-sm">
                       {currentNFT.metadata?.description || 'A mysterious and powerful Kaiju!'}
                     </p>
@@ -279,14 +292,22 @@ export default function MintSuccessModal({
 
                     {/* Multiple NFTs indicator */}
                     {mintedNFTs.length > 1 && (
-                      <div className="flex justify-center gap-2 mb-4">
+                      <div className="flex justify-center mb-4">
                         {nftsWithMetadata.map((_, idx) => (
-                          <div
+                          <button
                             key={idx}
-                            className={`w-2 h-2 rounded-full transition-colors ${
-                              idx === currentNFTIndex ? 'bg-kaiju-pink' : 'bg-white/30'
-                            }`}
-                          />
+                            type="button"
+                            onClick={() => setCurrentNFTIndex(idx)}
+                            aria-label={`Show Kaiju ${idx + 1} of ${nftsWithMetadata.length}`}
+                            aria-current={idx === currentNFTIndex ? 'true' : undefined}
+                            className="w-6 h-6 flex items-center justify-center rounded-full"
+                          >
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full transition-colors ${
+                                idx === currentNFTIndex ? 'bg-kaiju-pink-light' : 'bg-white/40'
+                              }`}
+                            />
+                          </button>
                         ))}
                       </div>
                     )}
@@ -303,7 +324,7 @@ export default function MintSuccessModal({
               className="bg-kaiju-pink/20 backdrop-blur-sm rounded-xl p-6 mb-8 border border-kaiju-pink/30"
             >
               <div className="flex items-center justify-center gap-3 mb-3">
-                <Package className="text-kaiju-pink" size={24} />
+                <Package className="text-kaiju-pink-light" size={24} aria-hidden="true" />
                 <span className="text-white font-bold text-lg">Physical Collectible Available!</span>
               </div>
               <p className="text-white/80 text-sm">
@@ -322,12 +343,13 @@ export default function MintSuccessModal({
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
+                type="button"
                 onClick={handleEnterShipping}
-                className="bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 flex items-center justify-center gap-3"
+                className="bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 flex items-center justify-center gap-3"
               >
-                <Package size={20} />
+                <Package size={20} aria-hidden="true" />
                 Enter Shipping Information
-                <ArrowRight size={20} />
+                <ArrowRight size={20} aria-hidden="true" />
               </motion.button>
             </motion.div>
 
@@ -335,7 +357,8 @@ export default function MintSuccessModal({
             {[...Array(15)].map((_, i) => (
               <motion.div
                 key={i}
-                className="absolute w-2 h-2 bg-kaiju-pink rounded-full"
+                aria-hidden="true"
+                className="pointer-events-none absolute w-2 h-2 bg-kaiju-pink rounded-full"
                 style={{
                   left: `${Math.random() * 100}%`,
                   top: `${Math.random() * 100}%`,
@@ -350,7 +373,7 @@ export default function MintSuccessModal({
                 transition={{
                   duration: 3,
                   delay: Math.random() * 2,
-                  repeat: Infinity,
+                  repeat: loopForever(),
                   repeatDelay: Math.random() * 5
                 }}
               />

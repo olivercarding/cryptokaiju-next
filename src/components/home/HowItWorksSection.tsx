@@ -1,17 +1,13 @@
 // src/components/home/HowItWorksSection.tsx
 'use client'
 
-import PolaroidCard from '../shared/PolaroidCard'
+import PolaroidCard, { type StepVideo } from '../shared/PolaroidCard'
 
 interface Step {
   title: string
   description: string
-  mediaSrc: string
-  mediaType?: 'image' | 'video'
+  video: StepVideo
   backgroundColor: string
-  mp4Fallback?: string // Add support for mp4 fallback
-  // Legacy support
-  imageSrc?: string
 }
 
 interface HowItWorksSectionProps {
@@ -20,6 +16,9 @@ interface HowItWorksSectionProps {
   rotations?: string[]
 }
 
+// The cards start one after another rather than all at once.
+const START_DELAYS = [0, 3000, 4000]
+
 export default function HowItWorksSection({
   title = "How it works",
   steps,
@@ -27,23 +26,21 @@ export default function HowItWorksSection({
 }: HowItWorksSectionProps) {
   
   return (
-    <section className="bg-kaiju-light-pink py-24 px-6" id="how">
+    <section className="bg-kaiju-light-pink py-24 px-6" id="how" aria-labelledby="how-heading">
       <div className="max-w-7xl mx-auto text-center">
-        <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black mb-14 text-kaiju-navy leading-tight">{title}</h2>
+        <h2 id="how-heading" className="text-3xl sm:text-4xl lg:text-5xl font-black mb-14 text-kaiju-navy leading-tight">{title}</h2>
 
         <div className="relative grid gap-10 md:grid-cols-3 justify-items-center">
           {steps.map((step, i) => (
             <PolaroidCard
-              key={i}
+              key={step.title}
               step={i + 1}
               title={step.title}
               description={step.description}
-              mediaSrc={step.mediaSrc}
-              mediaType={step.mediaType}
+              video={step.video}
               backgroundColor={step.backgroundColor}
               rotation={rotations[i] || '0deg'}
-              size="medium"
-              mp4Fallback={step.mp4Fallback}
+              startDelay={START_DELAYS[i] ?? 0}
             />
           ))}
         </div>
