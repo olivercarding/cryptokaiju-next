@@ -3,15 +3,21 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import axios from 'axios'
 import MysteryBox from '../shared/MysteryBox'
 import MintSuccessModal from '../shared/MintSuccessModal'
 import { useActiveAccount, useSendTransaction } from "thirdweb/react"
-import { getContract, prepareContractCall } from "thirdweb"
+import { getContract, prepareContractCall, waitForReceipt } from "thirdweb"
 import { ethereum } from "thirdweb/chains"
 import { thirdwebClient, MERKLE_MINTER_ADDRESS, MERKLE_MINTER_ABI } from '@/lib/thirdweb'
 import { useTotalSupply } from '@/lib/hooks/useTotalSupply'
 import { useMintPrice } from '@/lib/hooks/useMintPrice'
+import { browserStorage, confirmMint, recordMint, removeMint } from '@/lib/shippingClaims'
+
+// Service that reserves a mintable token and returns its merkle proof.
+const CLAIM_API_URL =
+  process.env.NEXT_PUBLIC_CLAIM_API_URL || 'https://us-central1-merkle-minter.cloudfunctions.net/claim'
+
+type Notice = { kind: 'error' | 'info'; text: string }
 
 interface HeroSectionProps {
   mysteryDesigns?: Array<{
@@ -69,6 +75,10 @@ export default function HeroSection({
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [mintedNFTs, setMintedNFTs] = useState<MintedNFT[]>([])
 
+  // Inline messages (instead of browser alerts) and on-chain confirmation state
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [isConfirming, setIsConfirming] = useState(false)
+
   // Thirdweb hooks
   const account = useActiveAccount()
   const { mutate: sendTransaction, isPending } = useSendTransaction()
@@ -101,42 +111,44 @@ export default function HeroSection({
     )
   }
 
-  // Reserve function from the working older app
+  // Reserve one mintable token (and its proof) from the claim service
   const reserve = async () => {
-    console.log('Reserve triggered...')
     setIsReserving(true)
     setPlusActive(false)
+    setNotice(null)
 
     try {
-      const response = await axios.get('https://us-central1-merkle-minter.cloudfunctions.net/claim')
-      const { data } = response
+      const response = await fetch(CLAIM_API_URL, { signal: AbortSignal.timeout(15000) })
+      if (!response.ok) throw new Error(`Claim service returned ${response.status}`)
+      const data = await response.json()
       const result = data.result
       const canOpenMint = data.canOpenMint
 
-      if (!result || result.length === 0) {
-        console.log('No more available for the moment...')
-        alert('No more NFTs available at the moment')
+      if (!Array.isArray(result) || result.length === 0) {
+        setNotice({ kind: 'info', text: 'No mystery boxes are available right now. Please check back soon.' })
         return
       }
 
       if (!canOpenMint) {
-        console.log('Unable to open mint - try again')
-        alert('Unable to open mint - please try again')
+        setNotice({ kind: 'error', text: 'That box could not be reserved. Please try again.' })
+        return
+      }
+
+      const claim = result[0]
+      const { proof, nfcId, tokenUri, birthday } = claim
+      if (!Array.isArray(proof) || !nfcId || !tokenUri) {
+        setNotice({ kind: 'error', text: 'The reservation came back incomplete. Please try again.' })
         return
       }
 
       setNumToMint(prev => prev + 1)
       setMinActive(true)
-
-      const claim = result[0]
-      const { proof, nfcId, tokenUri, birthday } = claim
-
       setUserClaims(arr => [...arr, { nfcId, tokenUri, birthday }])
       setProofs(arr => [...arr, proof])
 
     } catch (error) {
-      console.log('Failed to reserve:', error)
-      alert('Failed to reserve NFT. Please try again.')
+      console.error('Failed to reserve:', error)
+      setNotice({ kind: 'error', text: 'Minting is temporarily unavailable: we could not reserve a box. Please try again later.' })
     } finally {
       setIsReserving(false)
       setPlusActive(true)
@@ -156,25 +168,35 @@ export default function HeroSection({
     }
   }
 
-  // Handle mint with proper multi-mint logic
+  // Mint the reserved boxes in one transaction, then wait for it to confirm
   const handleMintClick = async () => {
+    setNotice(null)
+
     if (!account) {
-      alert('Please connect your wallet first')
+      setNotice({ kind: 'info', text: 'Please connect your wallet first.' })
       return
     }
 
     if (numToMint === 0) {
-      alert("Please click '+' to reserve at least one NFT")
+      setNotice({ kind: 'info', text: "Press '+' to reserve at least one mystery box." })
       return
     }
 
     if (!MERKLE_MINTER_ADDRESS) {
-      alert('Contract address not configured')
+      setNotice({ kind: 'error', text: 'Minting is not configured. Please contact support.' })
       return
     }
 
+    // Never mint with a price we could not read from the contract.
+    if (priceInWei <= BigInt(0)) {
+      setNotice({ kind: 'error', text: 'The mint price could not be loaded. Please refresh and try again.' })
+      return
+    }
+
+    const minter = account.address
+    const claimsToMint = userClaims
+
     try {
-      // Contract setup
       const contract = getContract({
         client: thirdwebClient,
         chain: ethereum,
@@ -182,51 +204,68 @@ export default function HeroSection({
         abi: MERKLE_MINTER_ABI,
       })
 
-      // Convert UserClaims to ContractClaims
-      const contractClaims = convertToContractClaims(userClaims)
-      
-      // Convert proofs to proper hex format
-      const contractProofs = convertToContractProofs(proofs)
-
-      // Use multiOpenMint for multiple NFTs like the working app
       const transaction = prepareContractCall({
         contract,
         method: "multiOpenMint",
-        params: [account.address, contractClaims, contractProofs],
-        value: priceInWei * BigInt(userClaims.length), // Use exact wei amount from contract
+        params: [minter, convertToContractClaims(claimsToMint), convertToContractProofs(proofs)],
+        value: priceInWei * BigInt(claimsToMint.length), // the contract requires the exact amount
       })
 
-      // Send transaction with Universal Bridge - cast to correct type
       sendTransaction(transaction as any, {
-        onSuccess: (result) => {
-          console.log("Transaction successful:", result)
-          
-          // Set minted NFTs for the modal
-          setMintedNFTs(userClaims.map(claim => ({
+        onSuccess: async (result) => {
+          const mintTxHash = result.transactionHash
+          const storage = browserStorage()
+          const nfts = claimsToMint.map(claim => ({
             nfcId: claim.nfcId,
             tokenUri: claim.tokenUri,
             birthday: claim.birthday
-          })))
-          
-          // Show success modal
-          setShowSuccessModal(true)
-          
-          // Reset state after successful mint
+          }))
+
+          // Record the mint now, so shipping can be claimed later even if this
+          // tab is closed before the dialog appears.
+          recordMint(storage, { mintTxHash, wallet: minter, nfts })
+
           setNumToMint(0)
           setUserClaims([])
           setProofs([])
           setMinActive(false)
-          
-          if (onMint) onMint(numToMint)
+          setIsConfirming(true)
+          setNotice({ kind: 'info', text: 'Transaction sent. Waiting for the network to confirm your mint...' })
+
+          try {
+            const receipt = await waitForReceipt({ client: thirdwebClient, chain: ethereum, transactionHash: mintTxHash })
+
+            if (receipt.status !== 'success') {
+              removeMint(storage, mintTxHash)
+              setNotice({ kind: 'error', text: 'Your mint transaction failed on-chain, so nothing was minted. Please try again.' })
+              return
+            }
+
+            confirmMint(storage, mintTxHash)
+            setMintedNFTs(nfts)
+            setNotice(null)
+            setShowSuccessModal(true)
+            if (onMint) onMint(nfts.length)
+          } catch (error) {
+            // We could not watch the transaction; it may still confirm. The
+            // shipping page re-checks it on-chain.
+            console.error('Could not confirm mint transaction:', error)
+            setNotice({
+              kind: 'info',
+              text: 'Your transaction was sent but we could not confirm it yet. Once it confirms, go to My Collection and choose "Claim shipping".'
+            })
+          } finally {
+            setIsConfirming(false)
+          }
         },
         onError: (error) => {
           console.error("Transaction failed:", error)
-          alert("Transaction failed. Please try again.")
+          setNotice({ kind: 'error', text: 'The transaction was not sent. Nothing was charged. Please try again.' })
         },
       })
     } catch (error) {
       console.error("Error preparing transaction:", error)
-      alert("Error preparing transaction. Please try again.")
+      setNotice({ kind: 'error', text: 'We could not prepare the transaction. Please try again.' })
     }
   }
 
@@ -253,7 +292,6 @@ export default function HeroSection({
         isOpen={showSuccessModal}
         onClose={handleCloseModal}
         mintedNFTs={mintedNFTs}
-        onEnterShipping={() => {}} // This prop is no longer used - modal handles navigation internally
       />
 
       <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
@@ -408,7 +446,8 @@ export default function HeroSection({
                       <div className="flex justify-center items-center gap-4">
                         <motion.button
                           onClick={removeReservation}
-                          disabled={!minActive || isPending}
+                          disabled={!minActive || isPending || isConfirming}
+                          aria-label="Remove one reserved box"
                           className="w-10 h-10 rounded-full bg-red-500/80 text-white font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-red-600/80 transition-colors"
                           whileHover={{ scale: 1.05 }}
                           whileTap={{ scale: 0.95 }}
@@ -422,7 +461,8 @@ export default function HeroSection({
                         
                         <motion.button
                           onClick={reserve}
-                          disabled={!plusActive || isPending || isReserving}
+                          disabled={!plusActive || isPending || isReserving || isConfirming}
+                          aria-label="Reserve one more box"
                           className="w-10 h-10 rounded-full bg-kaiju-pink text-white font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-kaiju-red transition-colors flex items-center justify-center"
                           whileHover={{ scale: 1.05 }}
                           whileTap={{ scale: 0.95 }}
@@ -453,16 +493,31 @@ export default function HeroSection({
                       </div>
                     )}
 
+                    {notice && (
+                      <div
+                        role={notice.kind === 'error' ? 'alert' : 'status'}
+                        className={`rounded-xl p-3 mb-4 text-sm border ${
+                          notice.kind === 'error'
+                            ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                            : 'bg-blue-500/10 border-blue-500/30 text-blue-100'
+                        }`}
+                      >
+                        {notice.text}
+                      </div>
+                    )}
+
                     {/* Main mint button */}
                     <motion.button 
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={handleMintClick}
-                      disabled={!account || isPending || numToMint === 0}
+                      disabled={!account || isPending || isConfirming || numToMint === 0}
                       className="w-full bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-black text-xl py-4 px-8 rounded-xl shadow-2xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isPending 
                         ? '⏳ MINTING...' 
+                        : isConfirming
+                        ? '⏳ CONFIRMING...'
                         : numToMint === 0
                         ? '⚡ CHECK AVAILABILITY'
                         : `⚡ MINT ${numToMint} MYSTERY BOX${numToMint > 1 ? 'ES' : ''}`

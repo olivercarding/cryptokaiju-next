@@ -50,6 +50,19 @@ describe('buildOrderFields', () => {
     expect(buildOrderFields(input).full['Shipping Address']).toBe('1 Analytical Way, Recife, PE, 50000, Brazil')
   })
 
+  it('names each NFT with its printed NFC code and token ID', () => {
+    const nfcId = '0x' + Buffer.from('04A1B2C3').toString('hex').padEnd(64, '0')
+    const withToken: OrderRecordInput = {
+      ...input,
+      order: { ...input.order, mintedNFTs: [{ nfcId, name: 'Genesis', tokenUri: 'QmExample' }] },
+      tokenIds: { [nfcId]: '1713' },
+    }
+    const { full, legacy } = buildOrderFields(withToken)
+    expect(full.NFTs).toBe('Genesis (NFC: 04A1B2C3, Token #1713)')
+    expect(legacy.NFTs).toBe(full.NFTs)
+    expect(full['NFC IDs']).toBe(nfcId)
+  })
+
   it('puts payment details in their own columns', () => {
     const { full } = buildOrderFields(input)
     expect(full).toMatchObject({

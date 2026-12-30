@@ -97,6 +97,11 @@ describe('parseOrderRequest', () => {
     expect(parseOrderRequest(shipping({ phone: 12345 })).ok).toBe(false)
   })
 
+  it('requires a typed country when OTHER is chosen', () => {
+    expect(parseOrderRequest(shipping({ country: 'OTHER' })).ok).toBe(false)
+    expect(parseOrderRequest(shipping({ country: 'OTHER', countryName: '  ' })).ok).toBe(false)
+  })
+
   it('keeps a free-text country name for OTHER', () => {
     const result = parseOrderRequest(shipping({ country: 'OTHER', countryName: 'Brazil' }))
     expect(result.ok).toBe(true)

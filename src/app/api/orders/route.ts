@@ -106,7 +106,8 @@ export async function POST(request: NextRequest) {
 
   // 3. Checks that flag an order for a person to review, but never block it.
   const nfcIds = order.mintedNFTs.map(nft => nft.nfcId)
-  reviewReasons.push(...(await checkTokenOwnership(nfcIds, order.walletAddress)))
+  const ownership = await checkTokenOwnership(nfcIds, order.walletAddress)
+  reviewReasons.push(...ownership.reasons)
   try {
     const earlier = await findOrdersForNfcIds(nfcIds)
     if (earlier.length > 0) reviewReasons.push(`NFC ID already on order ${earlier.join(', ')}`)
@@ -128,6 +129,7 @@ export async function POST(request: NextRequest) {
       ethPriceUSD: payment.ethPriceUSD,
       reviewReasons,
       createdAt: new Date().toISOString(),
+      tokenIds: ownership.tokenIds,
     })
     if (saved.usedLegacyColumns) {
       console.warn('[orders] saved using original columns; add the payment columns to the Airtable table')
