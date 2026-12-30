@@ -515,7 +515,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
                 Lookup by NFC ID
               </Link>
               <Link
-                href="/#mint"
+                href="/#hero"
                 className="bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold px-6 py-3 rounded-xl hover:shadow-lg transition-all flex items-center gap-2"
               >
                 <Package className="w-5 h-5" />

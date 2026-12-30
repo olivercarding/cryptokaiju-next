@@ -23,7 +23,8 @@ export async function generateMetadata({ params }: BatchPageProps): Promise<Meta
 
   if (!batch) {
     return {
-      title: 'Batch Not Found | CryptoKaiju',
+      title: 'Batch not found',
+      robots: { index: false, follow: true },
       description: 'The requested CryptoKaiju batch could not be found.',
     }
   }

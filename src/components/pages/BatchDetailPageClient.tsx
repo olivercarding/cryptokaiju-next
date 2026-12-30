@@ -722,7 +722,7 @@ export default function BatchDetailPageClient({ batch }: BatchDetailPageClientPr
                   <Database className="w-5 h-5" />
                   Browse All Designs
                 </Link>
-                <Link href="/#mint" className="inline-flex items-center gap-3 bg-kaiju-pink text-white font-bold px-8 py-4 rounded-xl shadow-2xl hover:shadow-2xl transition-all duration-300 hover:scale-105">
+                <Link href="/#hero" className="inline-flex items-center gap-3 bg-kaiju-pink text-white font-bold px-8 py-4 rounded-xl shadow-2xl hover:shadow-2xl transition-all duration-300 hover:scale-105">
                   <Package className="w-5 h-5" />
                   Get Mystery Box
                 </Link>

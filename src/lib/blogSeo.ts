@@ -8,6 +8,7 @@ import { contentfulFileUrl } from '@/lib/safeUrl'
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://cryptokaiju.io').replace(/\/+$/, '')
 const LOGO_PATH = '/images/cryptokaiju-logo.png'
+const SHARE_IMAGE_PATH = '/images/og-default.jpg'
 
 export interface BlogPostSummary {
   title: string
@@ -59,7 +60,7 @@ export function summarizeBlogPost(post: BlogPost): BlogPostSummary {
 export function blogPostMetadata(post: BlogPostSummary): Metadata {
   const images = post.image
     ? [{ url: post.image.url, width: 1200, height: 630, alt: post.image.alt }]
-    : [{ url: LOGO_PATH, alt: 'CryptoKaiju' }]
+    : [{ url: SHARE_IMAGE_PATH, width: 1200, height: 630, alt: 'CryptoKaiju' }]
 
   // A post without a description keeps the site's default one, so the key is
   // only set when there is something to say.
@@ -82,7 +83,7 @@ export function blogPostMetadata(post: BlogPostSummary): Metadata {
       images,
     },
     twitter: {
-      card: post.image ? 'summary_large_image' : 'summary',
+      card: 'summary_large_image',
       title: post.title,
       ...description,
       images: images.map(image => image.url),

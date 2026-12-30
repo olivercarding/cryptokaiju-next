@@ -1,4 +1,5 @@
-// src/lib/utils/errorHandling.ts - Enhanced Error Handling System
+// src/lib/utils/errorHandling.ts
+import { ChainUnavailableError, InvalidLookupError } from '@/lib/kaijuLookup'
 
 export enum ErrorType {
     NETWORK = 'NETWORK',
@@ -99,108 +100,36 @@ export enum ErrorType {
       })
     }
   
-    static nfcScanError(nfcId: string): CryptoKaijuError {
+    static nfcNotFound(nfcId: string): CryptoKaijuError {
       return new CryptoKaijuError({
-        type: ErrorType.CONTRACT,
+        type: ErrorType.NOT_FOUND,
         severity: ErrorSeverity.MEDIUM,
-        message: `NFC scan failed for ID: ${nfcId}`,
-        userMessage: `Unable to find a Kaiju with this NFC chip.`,
-        technicalDetails: `Contract lookup failed for NFC ID: ${nfcId}`,
+        message: `No token has NFC ID: ${nfcId}`,
+        userMessage: `No Kaiju has this NFC ID.`,
+        technicalDetails: `The contract has no token for NFC ID: ${nfcId}`,
         suggestions: [
-          'Make sure you\'re scanning the correct NFC chip on the Kaiju\'s foot',
-          'Try scanning again - ensure your phone is close to the chip',
-          'Check that the NFC chip hasn\'t been damaged',
+          'Check the ID for typos',
+          'Scan the chip again, holding your phone close to the Kaiju\'s foot',
           'Contact support if this Kaiju should exist'
         ],
-        retryable: true,
-        context: { nfcId, action: 'nfc_scan' }
+        retryable: false,
+        context: { nfcId, searchType: 'nfcId' }
       })
     }
   
-    static ipfsError(ipfsHash: string): CryptoKaijuError {
-      return new CryptoKaijuError({
-        type: ErrorType.IPFS,
-        severity: ErrorSeverity.LOW,
-        message: `IPFS fetch failed: ${ipfsHash}`,
-        userMessage: `Some NFT details are temporarily unavailable.`,
-        technicalDetails: `Could not fetch metadata from IPFS hash: ${ipfsHash}`,
-        suggestions: [
-          'The core NFT data is still accessible',
-          'Try refreshing the page in a few minutes',
-          'IPFS networks can be slow during high traffic'
-        ],
-        retryable: true,
-        context: { ipfsHash, service: 'ipfs' }
-      })
-    }
-  
-    static openSeaError(tokenId: string): CryptoKaijuError {
-      return new CryptoKaijuError({
-        type: ErrorType.OPENSEA,
-        severity: ErrorSeverity.LOW,
-        message: `OpenSea API error for token: ${tokenId}`,
-        userMessage: `Marketplace data is temporarily unavailable.`,
-        technicalDetails: `OpenSea API request failed for token: ${tokenId}`,
-        suggestions: [
-          'NFT details are still available from the blockchain',
-          'Marketplace data will reload automatically when available',
-          'Try viewing the NFT on OpenSea directly'
-        ],
-        retryable: true,
-        context: { tokenId, service: 'opensea' }
-      })
-    }
-  
-    static networkError(): CryptoKaijuError {
+    static networkError(details?: string): CryptoKaijuError {
       return new CryptoKaijuError({
         type: ErrorType.NETWORK,
         severity: ErrorSeverity.HIGH,
-        message: 'Network connection error',
-        userMessage: `Unable to connect to the blockchain network.`,
-        technicalDetails: 'Failed to connect to Ethereum network',
+        message: details || 'The blockchain could not be read',
+        userMessage: `The blockchain could not be reached just now. Please try again in a moment.`,
+        technicalDetails: details,
         suggestions: [
           'Check your internet connection',
-          'Make sure your wallet is connected',
-          'Try switching to a different network and back',
           'Wait a moment and try again'
         ],
         retryable: true,
         context: { network: 'ethereum' }
-      })
-    }
-  
-    static walletError(details?: string): CryptoKaijuError {
-      return new CryptoKaijuError({
-        type: ErrorType.CONTRACT,
-        severity: ErrorSeverity.HIGH,
-        message: `Wallet connection error: ${details || 'Unknown'}`,
-        userMessage: `Please connect your wallet to continue.`,
-        technicalDetails: details,
-        suggestions: [
-          'Click the "Connect Wallet" button',
-          'Make sure your wallet extension is unlocked',
-          'Try refreshing the page if the wallet doesn\'t respond',
-          'Switch to a supported wallet if needed'
-        ],
-        retryable: true,
-        context: { component: 'wallet' }
-      })
-    }
-  
-    static rateLimitError(service: string): CryptoKaijuError {
-      return new CryptoKaijuError({
-        type: ErrorType.RATE_LIMIT,
-        severity: ErrorSeverity.MEDIUM,
-        message: `Rate limit exceeded for ${service}`,
-        userMessage: `Too many requests. Please wait a moment and try again.`,
-        technicalDetails: `API rate limit exceeded for service: ${service}`,
-        suggestions: [
-          'Wait 30 seconds before trying again',
-          'Avoid rapid successive requests',
-          'Try again during off-peak hours'
-        ],
-        retryable: true,
-        context: { service, rateLimited: true }
       })
     }
   
@@ -245,56 +174,43 @@ export enum ErrorType {
    */
   export class ErrorHandler {
     /**
-     * Convert any error to a CryptoKaijuError
+     * Convert any error to a CryptoKaijuError.
+     *
+     * The kind of error decides what it becomes, never words that happen to
+     * be in its message. Anything unrecognised is reported as unexpected and
+     * is not retried automatically.
      */
-    static normalize(error: any, context?: Record<string, any>): CryptoKaijuError {
+    static normalize(error: unknown, context?: Record<string, any>): CryptoKaijuError {
       if (error instanceof CryptoKaijuError) {
         return error
       }
-  
-      // Detect specific error types
-      const errorMessage = error?.message || error?.toString() || 'Unknown error'
-      const lowerMessage = errorMessage.toLowerCase()
-  
-      // Network errors
-      if (lowerMessage.includes('network') || lowerMessage.includes('fetch')) {
-        return ErrorFactory.networkError()
+
+      if (error instanceof ChainUnavailableError) {
+        return ErrorFactory.networkError(error.message)
       }
-  
-      // Rate limiting
-      if (lowerMessage.includes('rate limit') || lowerMessage.includes('429')) {
-        return ErrorFactory.rateLimitError('unknown')
+
+      if (error instanceof InvalidLookupError) {
+        return ErrorFactory.validationError(error.field, error.value)
       }
-  
-      // Not found errors
-      if (lowerMessage.includes('not found') || lowerMessage.includes('404')) {
-        const identifier = context?.identifier || context?.tokenId || context?.nfcId || 'unknown'
-        return ErrorFactory.nftNotFound(identifier)
+
+      // fetch() gives up with one of these when a request is cut off or times out.
+      const name = error instanceof Error ? error.name : ''
+      if (name === 'AbortError' || name === 'TimeoutError') {
+        return ErrorFactory.networkError('The request timed out')
       }
-  
-      // IPFS errors
-      if (lowerMessage.includes('ipfs') || context?.service === 'ipfs') {
-        return ErrorFactory.ipfsError(context?.ipfsHash || 'unknown')
-      }
-  
-      // OpenSea errors
-      if (lowerMessage.includes('opensea') || context?.service === 'opensea') {
-        return ErrorFactory.openSeaError(context?.tokenId || 'unknown')
-      }
-  
-      // Generic fallback
+
+      const errorMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error'
       return new CryptoKaijuError({
         type: ErrorType.UNKNOWN,
         severity: ErrorSeverity.MEDIUM,
         message: errorMessage,
-        userMessage: 'An unexpected error occurred. Please try again.',
+        userMessage: 'Something went wrong. Please try again.',
         technicalDetails: errorMessage,
         suggestions: [
           'Try refreshing the page',
-          'Check your internet connection',
           'Contact support if the issue persists'
         ],
-        retryable: true,
+        retryable: false,
         context: { ...context, originalError: error }
       })
     }
@@ -352,17 +268,4 @@ export enum ErrorType {
       const normalized = ErrorHandler.normalize(error)
       return normalized.suggestions
     }
-  }
-  
-  /**
-   * React hook for error handling (bonus)
-   */
-  export function useErrorHandler() {
-    const handleError = (error: any, context?: Record<string, any>) => {
-      const normalizedError = ErrorHandler.normalize(error, context)
-      ErrorHandler.log(normalizedError)
-      return normalizedError
-    }
-  
-    return { handleError, ErrorFactory, ErrorHandler }
   }

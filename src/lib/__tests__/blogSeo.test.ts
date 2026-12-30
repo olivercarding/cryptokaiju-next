@@ -81,10 +81,10 @@ describe('blogPostMetadata', () => {
     expect(metadata.twitter).toMatchObject({ card: 'summary_large_image' })
   })
 
-  it('uses the logo and a small card when the post has no image', () => {
+  it('uses the site share image when the post has no image', () => {
     const metadata = blogPostMetadata(summarizeBlogPost(post({ featuredImage: undefined })))
-    expect(metadata.openGraph).toMatchObject({ images: [{ url: '/images/cryptokaiju-logo.png', alt: 'CryptoKaiju' }] })
-    expect(metadata.twitter).toMatchObject({ card: 'summary' })
+    expect(metadata.openGraph).toMatchObject({ images: [{ url: '/images/og-default.jpg', width: 1200, height: 630 }] })
+    expect(metadata.twitter).toMatchObject({ card: 'summary_large_image', images: ['/images/og-default.jpg'] })
   })
 
   it('leaves the description unset when the post has none, so the site default applies', () => {

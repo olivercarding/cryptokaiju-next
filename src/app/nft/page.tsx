@@ -9,6 +9,8 @@ import Image from 'next/image'
 import Header from '@/components/layout/Header'
 import { useBlockchainNFTSearch } from '@/lib/hooks/useBlockchainCryptoKaiju'
 import type { KaijuNFT, OpenSeaAsset } from '@/lib/services/BlockchainCryptoKaijuService'
+import { ErrorType } from '@/lib/utils/errorHandling'
+import { ipfsProxyPath } from '@/lib/ipfsUrl'
 
 // Simple batch name to slug conversion (same as in details page)
 const batchNameToSlug = (batchName: string): string => {
@@ -84,57 +86,29 @@ const KaijuImage = ({
 }) => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
 
-  // FIXED: Build proper image source priority list
+  // The artwork named by the token's own metadata comes first; OpenSea's copy
+  // is only a fallback for when that file cannot be loaded.
   const getImageSources = (): string[] => {
     const sources: string[] = []
-    
-    // 1. FIRST: Try OpenSea images (most reliable)
-    if (openSeaData?.display_image_url) {
-      sources.push(openSeaData.display_image_url)
+    const artwork = ipfsProxyPath(nft?.ipfsData?.image)
+    if (artwork) sources.push(artwork)
+    else if (nft?.ipfsData?.image && /^https:\/\//i.test(nft.ipfsData.image)) sources.push(nft.ipfsData.image)
+
+    for (const url of [openSeaData?.display_image_url, openSeaData?.image_url]) {
+      if (url && !sources.includes(url)) sources.push(url)
     }
-    if (openSeaData?.image_url && openSeaData.image_url !== openSeaData.display_image_url) {
-      sources.push(openSeaData.image_url)
-    }
-    
-    // 2. SECOND: IPFS sources via our proxy (to avoid CORS)
-    if (nft?.ipfsData?.image) {
-      let ipfsUrl = nft.ipfsData.image
-      if (ipfsUrl.startsWith('ipfs://')) {
-        const hash = ipfsUrl.replace('ipfs://', '')
-        sources.push(`/api/ipfs/${hash}`)
-      } else if (ipfsUrl.includes('/ipfs/')) {
-        const hash = ipfsUrl.split('/ipfs/')[1].split('?')[0] // Remove query params if any
-        sources.push(`/api/ipfs/${hash}`)
-      }
-    }
-    
-    // 3. THIRD: Token URI as IPFS source via proxy
-    if (nft?.tokenURI) {
-      if (nft.tokenURI.startsWith('ipfs://')) {
-        const hash = nft.tokenURI.replace('ipfs://', '')
-        sources.push(`/api/ipfs/${hash}`)
-      } else if (nft.tokenURI.includes('/ipfs/')) {
-        const hash = nft.tokenURI.split('/ipfs/')[1].split('?')[0]
-        sources.push(`/api/ipfs/${hash}`)
-      }
-    }
-    
-    // 4. LAST: Fallback placeholder
+
     sources.push('/images/placeholder-kaiju.png')
-    
-    return sources.filter(Boolean) // Remove any undefined/empty sources
+    return sources
   }
 
   const imageSources = getImageSources()
   const currentSrc = imageSources[currentImageIndex] || '/images/placeholder-kaiju.png'
 
   const handleImageError = () => {
-    console.log(`Image failed: ${currentSrc}, trying next source...`)
-    
     if (currentImageIndex < imageSources.length - 1) {
       setCurrentImageIndex(prev => prev + 1)
     } else {
-      console.warn('All image sources failed, using placeholder')
       onError?.()
     }
   }
@@ -149,15 +123,6 @@ const KaijuImage = ({
         onError={handleImageError}
         priority
       />
-      
-      {/* Debug info in development */}
-      {process.env.NODE_ENV === 'development' && (
-        <div className="absolute top-2 left-2 bg-black/70 text-white text-xs p-1 rounded">
-          Source {currentImageIndex + 1}/{imageSources.length}
-          <br />
-          {currentSrc.substring(0, 30)}...
-        </div>
-      )}
     </>
   )
 }
@@ -183,15 +148,11 @@ const NFTDisplayCard = ({
   const getDisplayName = (): string => {
     if (nft?.ipfsData?.name) return nft.ipfsData.name
     if (openSeaData?.name) return openSeaData.name
-    return `CryptoKaiju #${nft?.tokenId || 'Unknown'}`
+    return `CryptoKaiju #${nft.tokenId}`
   }
 
-  // Get description with fallback
-  const getDescription = (): string => {
-    if (nft?.ipfsData?.description) return nft.ipfsData.description
-    if (openSeaData?.description) return openSeaData.description
-    return 'A unique CryptoKaiju NFT with physical collectible counterpart.'
-  }
+  // The description as written in the token's metadata; nothing is shown when there is none.
+  const description = nft?.ipfsData?.description || openSeaData?.description || ''
 
   return (
     <motion.div
@@ -257,19 +218,13 @@ const NFTDisplayCard = ({
         <div className="space-y-6">
           <div>
             <div className="flex items-center gap-4 mb-4 flex-wrap">
-              <span className="text-kaiju-pink font-mono text-lg font-bold">#{nft?.tokenId || 'Unknown'}</span>
+              <span className="text-kaiju-pink font-mono text-lg font-bold">#{nft.tokenId}</span>
               {nft?.nfcId && (
                 <div className="flex flex-col gap-1">
                   <span className="text-gray-500 font-mono text-sm bg-gray-100 px-2 py-1 rounded">
                     NFC: {nft.nfcId}
                   </span>
                 </div>
-              )}
-              {/* Debug batch info */}
-              {process.env.NODE_ENV === 'development' && nft?.batch && (
-                <span className="text-yellow-600 text-xs bg-yellow-100 px-2 py-1 rounded">
-                  Batch: "{nft.batch}" → Exists: {batchPageExists(nft.batch) ? 'YES' : 'NO'}
-                </span>
               )}
             </div>
             
@@ -331,12 +286,14 @@ const NFTDisplayCard = ({
           </div>
 
           {/* Description */}
-          <div className="bg-kaiju-light-pink rounded-lg p-4">
-            <h3 className="font-bold text-kaiju-navy mb-2">Description</h3>
-            <p className="text-kaiju-navy/80 text-sm leading-relaxed">
-              {getDescription()}
-            </p>
-          </div>
+          {description && (
+            <div className="bg-kaiju-light-pink rounded-lg p-4">
+              <h3 className="font-bold text-kaiju-navy mb-2">Description</h3>
+              <p className="text-kaiju-navy/80 text-sm leading-relaxed">
+                {description}
+              </p>
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row gap-3">
@@ -366,10 +323,9 @@ const NFTDisplayCard = ({
               <div className="flex items-start gap-2">
                 <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5" />
                 <div>
-                  <h4 className="font-semibold text-yellow-800 mb-1">IPFS Metadata Loading Issues</h4>
+                  <h4 className="font-semibold text-yellow-800 mb-1">Some details could not be loaded</h4>
                   <div className="text-sm text-yellow-700">
-                    Unable to load metadata from IPFS. This may affect the display of name, description, and traits.
-                    <div className="mt-2 text-xs">Using blockchain data and OpenSea fallbacks where available.</div>
+                    This Kaiju exists on the blockchain, but its name, artwork and traits could not be loaded just now. Please try again shortly.
                   </div>
                 </div>
               </div>
@@ -444,7 +400,7 @@ const SearchForm = ({ onSearch, isLoading }: { onSearch: (query: string) => void
 }
 
 export default function NFTLookupPage() {
-  const { results, isLoading, error, search, clear } = useBlockchainNFTSearch()
+  const { results, isLoading, error, search, clear, retry } = useBlockchainNFTSearch()
   const [searchQuery, setSearchQuery] = useState('')
   const [hasSearched, setHasSearched] = useState(false)
 
@@ -626,10 +582,34 @@ export default function NFTLookupPage() {
                       exit={{ opacity: 0, scale: 0.9 }}
                       className="bg-white rounded-2xl p-8 shadow-xl border-2 border-red-200 max-w-2xl mx-auto text-center"
                     >
-                      <div className="text-red-500 text-xl font-bold mb-4">NFT Not Found</div>
-                      <div className="text-gray-600 mb-6">
-                        Could not find a CryptoKaiju with "{searchQuery}" on the blockchain.
-                      </div>
+                      {error.type === ErrorType.NOT_FOUND ? (
+                        <>
+                          <div className="text-red-500 text-xl font-bold mb-4">NFT Not Found</div>
+                          <div className="text-gray-600 mb-6">
+                            There is no CryptoKaiju with "{searchQuery}" on the blockchain.
+                          </div>
+                        </>
+                      ) : error.type === ErrorType.VALIDATION ? (
+                        <>
+                          <div className="text-red-500 text-xl font-bold mb-4">That does not look like an ID</div>
+                          <div className="text-gray-600 mb-6">
+                            Enter a Token ID (a number such as 1600) or the NFC ID printed with your Kaiju (letters and digits, such as 042C0A8A9F6580).
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-red-500 text-xl font-bold mb-4">We could not check the blockchain</div>
+                          <div className="text-gray-600 mb-6">
+                            The search for "{searchQuery}" did not get an answer, so we cannot say whether this Kaiju exists. Please try again.
+                          </div>
+                          <button
+                            onClick={retry}
+                            className="bg-kaiju-navy text-white font-bold px-6 py-3 rounded-xl hover:bg-kaiju-pink transition-colors mr-3"
+                          >
+                            Try again
+                          </button>
+                        </>
+                      )}
                       <button
                         onClick={() => {
                           setSearchQuery('')

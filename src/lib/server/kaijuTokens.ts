@@ -13,13 +13,19 @@ import {
   type RpcFetch,
 } from './ethRpc'
 import { resolveIpfsPath } from './proxyRules'
+import {
+  KAIJU_NFT_ADDRESS,
+  SELECTOR_OWNER_OF,
+  SELECTOR_TOKEN_BY_INDEX,
+  SELECTOR_TOKEN_DETAILS,
+  SELECTOR_TOTAL_SUPPLY,
+  decodeTokenDetails,
+  displayNfcId,
+  isValidTokenId,
+  word,
+} from '@/lib/kaijuAbi'
 
-export const KAIJU_NFT_ADDRESS = '0x102c527714ab7e652630cac7a30abb482b041fd0'
-
-const SELECTOR_OWNER_OF = '0x6352211e' // ownerOf(uint256)
-const SELECTOR_TOKEN_DETAILS = '0xfc314e31' // tokenDetails(uint256)
-const SELECTOR_TOKEN_BY_INDEX = '0x4f6ccce7' // tokenByIndex(uint256)
-const SELECTOR_TOTAL_SUPPLY = '0x18160ddd' // totalSupply()
+export { KAIJU_NFT_ADDRESS, decodeTokenDetails, displayNfcId, isValidTokenId }
 
 const IPFS_GATEWAYS = [
   'https://cryptokaiju.mypinata.cloud/ipfs/',
@@ -55,48 +61,6 @@ export interface KaijuToken {
 }
 
 export type KaijuLookup = { status: 'found'; token: KaijuToken } | { status: 'not_found' }
-
-/** Token IDs are plain non-negative whole numbers without leading zeros. */
-export function isValidTokenId(value: string): boolean {
-  return /^(0|[1-9]\d{0,6})$/.test(value)
-}
-
-const word = (value: bigint | number) => BigInt(value).toString(16).padStart(64, '0')
-
-/** Decodes the (uint256, bytes32, string, uint256) answer of tokenDetails. */
-export function decodeTokenDetails(hex: string): { tokenId: bigint; nfcId: string; tokenURI: string; birthDate: bigint } | null {
-  const data = hex.replace(/^0x/, '')
-  if (data.length < 64 * 5 || !/^[0-9a-fA-F]*$/.test(data)) return null
-  const at = (index: number) => data.slice(index * 64, index * 64 + 64)
-  const offset = Number(BigInt('0x' + at(2))) * 2
-  if (offset + 64 > data.length) return null
-  const length = Number(BigInt('0x' + data.slice(offset, offset + 64)))
-  const start = offset + 64
-  if (length > 2000 || start + length * 2 > data.length) return null
-  return {
-    tokenId: BigInt('0x' + at(0)),
-    nfcId: '0x' + at(1).toLowerCase(),
-    tokenURI: Buffer.from(data.slice(start, start + length * 2), 'hex').toString('utf8'),
-    birthDate: BigInt('0x' + at(3)),
-  }
-}
-
-/**
- * The NFC ID as shown on the site: the code printed on the tag when the
- * contract stores it as text, otherwise the stored bytes as hex.
- */
-export function displayNfcId(bytes32: string): string {
-  const hex = bytes32.replace(/^0x/, '')
-  if (!hex || /^0*$/.test(hex)) return ''
-  let ascii = ''
-  for (let i = 0; i < hex.length; i += 2) {
-    const code = parseInt(hex.slice(i, i + 2), 16)
-    if (code === 0) break
-    ascii += String.fromCharCode(code)
-  }
-  if (ascii.length >= 8 && /^[0-9A-F]+$/.test(ascii)) return ascii
-  return hex.replace(/0+$/, '').toUpperCase()
-}
 
 /** The IPFS path of a token URI, or null when it is not an IPFS address. */
 export function ipfsPathOf(uri: string): string | null {

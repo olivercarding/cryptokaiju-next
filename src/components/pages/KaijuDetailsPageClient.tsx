@@ -10,6 +10,7 @@ import Header from '@/components/layout/Header'
 import { useBlockchainKaiju } from '@/lib/hooks/useBlockchainCryptoKaiju'
 import type { KaijuNFT } from '@/lib/services/BlockchainCryptoKaijuService'
 import { ipfsProxyPath } from '@/lib/ipfsUrl'
+import { ErrorType } from '@/lib/utils/errorHandling'
 
 interface KaijuDetailsPageClientProps {
   tokenId: string
@@ -226,8 +227,23 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
         <Header />
         <div className="min-h-screen bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy flex items-center justify-center">
           <div className="text-center">
-            <div className="text-red-400 text-xl font-bold mb-4">We could not load this Kaiju</div>
-            <div className="text-white/60 mb-8">The blockchain could not be reached just now. Please try again shortly.</div>
+            {error?.type === ErrorType.NOT_FOUND ? (
+              <>
+                <div className="text-red-400 text-xl font-bold mb-4">This Kaiju does not exist</div>
+                <div className="text-white/60 mb-8">There is no CryptoKaiju #{tokenId} on the blockchain.</div>
+              </>
+            ) : (
+              <>
+                <div className="text-red-400 text-xl font-bold mb-4">We could not load this Kaiju</div>
+                <div className="text-white/60 mb-8">The blockchain could not be reached just now. Please try again shortly.</div>
+                <button
+                  onClick={live.retry}
+                  className="bg-white/10 text-white font-bold px-6 py-3 rounded-xl hover:bg-white/20 transition-colors mr-3"
+                >
+                  Try again
+                </button>
+              </>
+            )}
             <Link 
               href="/kaijudex"
               className="inline-flex items-center gap-2 bg-kaiju-pink text-white font-bold px-6 py-3 rounded-xl hover:bg-kaiju-red transition-colors"
@@ -505,17 +521,18 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                   exit={{ opacity: 0, y: -20 }}
                   className="space-y-8"
                 >
-                  {/* Description */}
-                  <div className="bg-white rounded-2xl p-8 shadow-xl border-2 border-gray-100">
-                    <h3 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-2">
-                      <Package className="w-6 h-6 text-kaiju-pink" />
-                      Description
-                    </h3>
-                    <p className="text-kaiju-navy/80 leading-relaxed text-lg">
-                      {kaiju.ipfsData?.description || openSeaData?.description || 
-                       `A unique CryptoKaiju entity minted on the Ethereum blockchain. This digital collectible represents ownership of both a virtual and physical Kaiju character with unique traits and characteristics.`}
-                    </p>
-                  </div>
+                  {/* Description: the token's own; nothing is shown when it has none. */}
+                  {(kaiju.ipfsData?.description || openSeaData?.description) && (
+                    <div className="bg-white rounded-2xl p-8 shadow-xl border-2 border-gray-100">
+                      <h3 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-2">
+                        <Package className="w-6 h-6 text-kaiju-pink" />
+                        Description
+                      </h3>
+                      <p className="text-kaiju-navy/80 leading-relaxed text-lg">
+                        {kaiju.ipfsData?.description || openSeaData?.description}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Metadata */}
                   <div className="bg-white rounded-2xl p-8 shadow-xl border-2 border-gray-100">

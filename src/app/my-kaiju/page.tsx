@@ -1,7 +1,7 @@
 // src/app/my-kaiju/page.tsx – OPTIMIZED WITH SIMPLIFIED CARDS
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Search,
@@ -27,6 +27,8 @@ import BlockchainCryptoKaijuService, {
   type KaijuNFT,
 } from '@/lib/services/BlockchainCryptoKaijuService'
 import { browserStorage, getOpenClaims } from '@/lib/shippingClaims'
+import { ErrorHandler, ErrorType } from '@/lib/utils/errorHandling'
+import { ipfsProxyPath } from '@/lib/ipfsUrl'
 
 /* ------------------------------------------------------------------ */
 /* ---------------------  SIMPLIFIED KAIJU CARD  ------------------- */
@@ -38,17 +40,12 @@ const SimplifiedKaijuCard = ({ kaiju, index }: { kaiju: KaijuNFT; index: number 
     if (imgErr) return '/images/placeholder-kaiju.png'
     const raw = kaiju.ipfsData?.image
     if (!raw) return '/images/placeholder-kaiju.png'
-    return raw.startsWith('ipfs://')
-      ? raw.replace('ipfs://', 'https://cryptokaiju.mypinata.cloud/ipfs/')
-      : raw
+    return ipfsProxyPath(raw) ?? (/^https:\/\//i.test(raw) ? raw : '/images/placeholder-kaiju.png')
   }
 
-  // Truncate description to 100 characters
-  const truncatedDescription = kaiju.ipfsData?.description 
-    ? kaiju.ipfsData.description.length > 100
-      ? kaiju.ipfsData.description.substring(0, 100) + '...'
-      : kaiju.ipfsData.description
-    : 'A mysterious and powerful Kaiju from the blockchain realm.'
+  // The token's own description, shortened; nothing is shown when it has none.
+  const description = kaiju.ipfsData?.description || ''
+  const truncatedDescription = description.length > 100 ? description.substring(0, 100) + '...' : description
 
   return (
     <motion.div
@@ -99,9 +96,11 @@ const SimplifiedKaijuCard = ({ kaiju, index }: { kaiju: KaijuNFT; index: number 
               {kaiju.ipfsData?.name || `Kaiju #${kaiju.tokenId}`}
             </h3>
             
-            <p className="text-gray-600 text-sm mb-3 leading-relaxed">
-              {truncatedDescription}
-            </p>
+            {truncatedDescription && (
+              <p className="text-gray-600 text-sm mb-3 leading-relaxed">
+                {truncatedDescription}
+              </p>
+            )}
 
             {/* Simple external link - only shows on hover */}
             <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity duration-300">
@@ -124,7 +123,7 @@ const SimplifiedKaijuCard = ({ kaiju, index }: { kaiju: KaijuNFT; index: number 
 
 /* --------------------- search wrapper --------------------- */
 const SearchSection = ({ connected }: { connected: boolean }) => {
-  const { results, isLoading, search, clear, hasQuery } = useBlockchainKaijuSearch()
+  const { results, isLoading, error, search, clear, retry, hasQuery } = useBlockchainKaijuSearch()
   const [q, setQ] = useState('')
 
   const submit = (e: React.FormEvent) => {
@@ -180,6 +179,19 @@ const SearchSection = ({ connected }: { connected: boolean }) => {
                   <SimplifiedKaijuCard key={k.nft.tokenId} kaiju={k.nft} index={i} />
                 ))}
               </div>
+            ) : isLoading ? (
+              <div className="text-center py-8 text-gray-500">Searching the blockchain…</div>
+            ) : error && error.type !== ErrorType.NOT_FOUND ? (
+              <div className="text-center py-8 text-gray-600">
+                {error.type === ErrorType.VALIDATION
+                  ? 'Enter a Token ID (a number) or an NFC ID (letters and digits).'
+                  : 'We could not check the blockchain just now, so we cannot say whether this Kaiju exists.'}
+                {error.retryable && (
+                  <button onClick={retry} className="block mx-auto mt-3 text-kaiju-pink font-bold hover:underline">
+                    Try again
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="text-center py-8 text-gray-500">Sorry, no Kaiju found matching your search.</div>
             )}
@@ -195,24 +207,27 @@ function useManualKaijuFetch() {
   const [kaijus, setKaijus] = useState<KaijuNFT[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Only the latest request may change what is shown (the wallet can change mid-load).
+  const latest = useRef(0)
 
   const fetchKaijus = async (addr: string) => {
+    const run = ++latest.current
     setLoading(true)
     setError(null)
     try {
-      console.log('🚀 OPTIMIZED: Fetching simplified collection data...')
       const data = await BlockchainCryptoKaijuService.getTokensForAddress(addr)
-      setKaijus(data)
-      console.log(`✅ OPTIMIZED: Loaded ${data.length} NFTs with simplified data processing`)
+      if (latest.current === run) setKaijus(data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unknown error')
+      if (latest.current !== run) return
+      setError(ErrorHandler.normalize(e).userMessage)
       setKaijus([])
     } finally {
-      setLoading(false)
+      if (latest.current === run) setLoading(false)
     }
   }
 
   const clear = () => {
+    latest.current++
     setKaijus([])
     setError(null)
     setLoading(false)
@@ -395,13 +410,21 @@ export default function MyKaijuPage() {
                   className="w-16 h-16 border-4 border-kaiju-pink border-t-transparent rounded-full mx-auto mb-4"
                 />
                 <div className="text-kaiju-navy text-xl font-bold">Loading from blockchain…</div>
-                <div className="text-gray-600 mt-2">Fetching your NFTs with optimized processing</div>
+                <div className="text-gray-600 mt-2">Reading your Kaiju from the CryptoKaiju contract</div>
               </div>
             ) : error ? (
               <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-20">
                 <AlertTriangle className="w-24 h-24 text-red-400 mx-auto mb-6" />
-                <h3 className="text-2xl font-bold text-red-600 mb-4">Error Loading Collection</h3>
-                <div className="text-gray-600 mb-4 max-w-md mx-auto">{error}</div>
+                <h3 className="text-2xl font-bold text-red-600 mb-4">We could not load your collection</h3>
+                <div className="text-gray-600 mb-6 max-w-md mx-auto">{error}</div>
+                {account?.address && (
+                  <button
+                    onClick={() => fetchKaijus(account.address)}
+                    className="bg-kaiju-pink text-white font-bold px-6 py-3 rounded-xl hover:bg-kaiju-red transition-colors"
+                  >
+                    Try again
+                  </button>
+                )}
               </motion.div>
             ) : kaijus.length === 0 ? (
               <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-20">

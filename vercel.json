@@ -6,187 +6,187 @@
   "redirects": [
     {
       "source": "/shop/",
-      "destination": "/kaijudex",
+      "destination": "/kaijudex/",
       "permanent": true
     },
     {
       "source": "/product/genesis/",
-      "destination": "/kaijudex/genesis",
+      "destination": "/kaijudex/genesis/",
       "permanent": true
     },
     {
       "source": "/product/monster-marathon-subscription-box-2/",
-      "destination": "/kaijudex/genesis",
+      "destination": "/kaijudex/genesis/",
       "permanent": true
     },
     {
       "source": "/product/kaiju-slap-pack/",
-      "destination": "/kaijudex/genesis",
+      "destination": "/kaijudex/genesis/",
       "permanent": true
     },
     {
       "source": "/product/monster-marathon-subscription-box-6-months/",
-      "destination": "/kaijudex/genesis",
+      "destination": "/kaijudex/genesis/",
       "permanent": true
     },
     {
       "source": "/product/spooky-halloween-special-kaiju/",
-      "destination": "/kaijudex/spooky",
+      "destination": "/kaijudex/spooky/",
       "permanent": true
     },
     {
       "source": "/product/cryptokitties-toy-enamel-pin-bundle/",
-      "destination": "/kaijudex/cryptokitty",
+      "destination": "/kaijudex/cryptokitty/",
       "permanent": true
     },
     {
       "source": "/product/cryptokitties-bundle/",
-      "destination": "/kaijudex/cryptokitty",
+      "destination": "/kaijudex/cryptokitty/",
       "permanent": true
     },
     {
       "source": "/product/dogejira-super-bundle-gold-variant-limited-to-5-pcs/",
-      "destination": "/kaijudex/dogejira",
+      "destination": "/kaijudex/dogejira/",
       "permanent": true
     },
     {
       "source": "/product/unisex-hoodie/",
-      "destination": "/kaijudex",
+      "destination": "/kaijudex/",
       "permanent": true
     },
     {
       "source": "/product/jaiantokoin/",
-      "destination": "/kaijudex/jaiantokoin",
+      "destination": "/kaijudex/jaiantokoin/",
       "permanent": true
     },
     {
       "source": "/product/cryptokaiju-face-masks-pack-of-2/",
-      "destination": "/kaijudex",
+      "destination": "/kaijudex/",
       "permanent": true
     },
     {
       "source": "/product/cryptokaiju-iron-on-patch/",
-      "destination": "/kaijudex",
+      "destination": "/kaijudex/",
       "permanent": true
     },
     {
       "source": "/product/dogejira-bundle-red/",
-      "destination": "/kaijudex/dogejira",
+      "destination": "/kaijudex/dogejira/",
       "permanent": true
     },
     {
       "source": "/product/cats-dogs-super-black-friday-bundle-limited-to-10/",
-      "destination": "/kaijudex/dogejira",
+      "destination": "/kaijudex/dogejira/",
       "permanent": true
     },
     {
       "source": "/product/cats-dogs-black-friday-bundle-limited-to-10/",
-      "destination": "/kaijudex/dogejira",
+      "destination": "/kaijudex/dogejira/",
       "permanent": true
     },
     {
       "source": "/product/black-friday-bundle/",
-      "destination": "/kaijudex/dogejira",
+      "destination": "/kaijudex/dogejira/",
       "permanent": true
     },
     {
       "source": "/product/instant-kaiju-collection-bundle/",
-      "destination": "/kaijudex",
+      "destination": "/kaijudex/",
       "permanent": true
     },
     {
       "source": "/product/all-you-can-eat-sushiswap-buffet-animated-nft/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/dogejira-vinyl-figure/",
-      "destination": "/kaijudex/dogejira",
+      "destination": "/kaijudex/dogejira/",
       "permanent": true
     },
     {
       "source": "/product/cryptokitty/",
-      "destination": "/kaijudex/cryptokitty",
+      "destination": "/kaijudex/cryptokitty/",
       "permanent": true
     },
     {
       "source": "/product/cute-nigiri-animated-nft/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/sushi-moon-shiny-sushi-surprise-bundle/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/ko-bundle-checkout/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/sushi-snackbox-bundle/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/full-fish-supper/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/sushimon-single/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/pool-party-namazu-bundle/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/mrwasabi/",
-      "destination": "/kaijudex/mr-wasabi",
+      "destination": "/kaijudex/mr-wasabi/",
       "permanent": true
     },
     {
       "source": "/product/%f0%9f%8d%8d/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/sushigotchi-physidigital-t-shirt/",
-      "destination": "/kaijudex/sushi",
+      "destination": "/kaijudex/sushi/",
       "permanent": true
     },
     {
       "source": "/product/spangle/",
-      "destination": "/kaijudex/spangle",
+      "destination": "/kaijudex/spangle/",
       "permanent": true
     },
     {
       "source": "/product/plush-genesis/",
-      "destination": "/kaijudex/pretty-fine-plushies",
+      "destination": "/kaijudex/pretty-fine-plushies/",
       "permanent": true
     },
     {
       "source": "/product/uri/",
-      "destination": "/kaijudex/uri",
+      "destination": "/kaijudex/uri/",
       "permanent": true
     },
     {
       "source": "/cart/",
-      "destination": "/kaijudex",
+      "destination": "/kaijudex/",
       "permanent": true
     },
     {
       "source": "/checkout/",
-      "destination": "/kaijudex",
+      "destination": "/kaijudex/",
       "permanent": true
     },
     {
       "source": "/my-account/",
-      "destination": "/my-kaiju",
+      "destination": "/my-kaiju/",
       "permanent": true
     },
     {
@@ -196,7 +196,7 @@
     },
     {
       "source": "/privacy-policy/",
-      "destination": "/privacy",
+      "destination": "/privacy/",
       "permanent": true
     },
     {
@@ -206,32 +206,32 @@
     },
     {
       "source": "/about-us/",
-      "destination": "/about",
+      "destination": "/about/",
       "permanent": true
     },
     {
       "source": "/cryptokitties2-2/",
-      "destination": "/kaijudex/cryptokitty",
+      "destination": "/kaijudex/cryptokitty/",
       "permanent": true
     },
     {
       "source": "/terms-conditions/",
-      "destination": "/terms",
+      "destination": "/terms/",
       "permanent": true
     },
     {
       "source": "/getting-started-with-cryptokaiju/",
-      "destination": "/faq",
+      "destination": "/faq/",
       "permanent": true
     },
     {
       "source": "/cryptokitties/",
-      "destination": "/kaijudex/cryptokitty",
+      "destination": "/kaijudex/cryptokitty/",
       "permanent": true
     },
     {
       "source": "/kings/",
-      "destination": "/sacramento-kings",
+      "destination": "/kaijudex/sacramento-kings/",
       "permanent": true
     },
     {
@@ -261,7 +261,7 @@
     },
     {
       "source": "/ko-claim/",
-      "destination": "/contact",
+      "destination": "/",
       "permanent": true
     },
     {
@@ -316,7 +316,7 @@
     },
     {
       "source": "/faqs/",
-      "destination": "/faq",
+      "destination": "/faq/",
       "permanent": true
     },
     {

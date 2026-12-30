@@ -5,9 +5,10 @@ import { motion, useScroll, useTransform } from 'framer-motion'
 import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import SharedConnectButton from '@/components/shared/SharedConnectButton'
 import { Twitter, Instagram, MessageCircle, Send, ChevronDown, User } from 'lucide-react'
+
+const MotionLink = motion.create(Link)
 
 // Social media links configuration
 const socialLinks = [
@@ -42,7 +43,6 @@ export default function Header() {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false)
   const { scrollY } = useScroll()
-  const router = useRouter()
   
   // Transform scroll into background opacity
   const backgroundOpacity = useTransform(scrollY, [0, 100], [0, 0.95])
@@ -83,32 +83,19 @@ export default function Header() {
     { label: 'NFT Lookup', href: '/nft' },
   ]
 
-  const handleNavClick = (href: string) => {
-    // Close mobile menu first
+  // Navigation items are ordinary links, so they work without JavaScript and
+  // search engines can follow them. The only thing added here is a smooth
+  // scroll when the link points at a section of the page already open.
+  const handleNavClick = (event: React.MouseEvent, href: string) => {
     setIsMenuOpen(false)
-    
-    // Check if it's a home page anchor link
-    if (href.startsWith('/#')) {
-      const anchorId = href.substring(2) // Remove '/#'
-      
-      // If we're already on home page, just scroll to section
-      if (window.location.pathname === '/') {
-        setTimeout(() => {
-          const element = document.querySelector(`#${anchorId}`)
-          if (element) {
-            element.scrollIntoView({ 
-              behavior: 'smooth',
-              block: 'start'
-            })
-          }
-        }, 100)
-      } else {
-        // Navigate to home page with anchor
-        router.push(`/#${anchorId}`)
+
+    const plainClick = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+    if (plainClick && href.startsWith('/#') && window.location.pathname === '/') {
+      const section = document.getElementById(href.slice(2))
+      if (section) {
+        event.preventDefault()
+        setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)
       }
-    } else {
-      // Regular page navigation
-      router.push(href)
     }
   }
 
@@ -188,11 +175,12 @@ export default function Header() {
         <div className="relative max-w-7xl mx-auto px-6">
           <div className="flex items-center justify-between">
             {/* Logo */}
-            <motion.div
+            <MotionLink
+              href="/"
+              aria-label="CryptoKaiju home"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               className="flex items-center cursor-pointer"
-              onClick={() => router.push('/')}
             >
               <motion.div
                 animate={{ 
@@ -214,15 +202,16 @@ export default function Header() {
                   priority
                 />
               </motion.div>
-            </motion.div>
+            </MotionLink>
 
             {/* Desktop Navigation */}
             <nav className="hidden lg:flex items-center space-x-10">
               {navItems.map((item, index) => (
-                <motion.button
+                <MotionLink
                   key={item.label}
-                  onClick={() => handleNavClick(item.href)}
-                  className={`relative ${textColor} font-semibold transition-colors duration-300 ${hoverColor}`}
+                  href={item.href}
+                  onClick={(event) => handleNavClick(event, item.href)}
+                  className={`relative inline-block ${textColor} font-semibold transition-colors duration-300 ${hoverColor}`}
                   whileHover={{ y: -1 }}
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -235,7 +224,7 @@ export default function Header() {
                     whileHover={{ width: '100%' }}
                     transition={{ duration: 0.3 }}
                   />
-                </motion.button>
+                </MotionLink>
               ))}
               
               {/* Account Dropdown */}
@@ -267,18 +256,19 @@ export default function Header() {
                   className={`absolute top-full right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-200 overflow-hidden z-50 ${isAccountDropdownOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}
                 >
                   {accountItems.map((item, index) => (
-                    <motion.button
+                    <MotionLink
                       key={item.label}
-                      onClick={() => {
-                        handleNavClick(item.href)
+                      href={item.href}
+                      onClick={(event) => {
+                        handleNavClick(event, item.href)
                         setIsAccountDropdownOpen(false)
                       }}
-                      className="w-full text-left px-4 py-3 text-kaiju-navy font-medium hover:bg-kaiju-light-pink hover:text-kaiju-pink transition-colors border-b border-gray-100 last:border-b-0"
+                      className="block w-full text-left px-4 py-3 text-kaiju-navy font-medium hover:bg-kaiju-light-pink hover:text-kaiju-pink transition-colors border-b border-gray-100 last:border-b-0"
                       whileHover={{ x: 4 }}
                       transition={{ duration: 0.2 }}
                     >
                       {item.label}
-                    </motion.button>
+                    </MotionLink>
                   ))}
                 </motion.div>
               </div>
@@ -375,16 +365,17 @@ export default function Header() {
 
               {/* Mobile Navigation Items */}
               {navItems.map((item, index) => (
-                <motion.button
+                <MotionLink
                   key={item.label}
-                  onClick={() => handleNavClick(item.href)}
+                  href={item.href}
+                  onClick={(event) => handleNavClick(event, item.href)}
                   className="block w-full text-left text-kaiju-navy font-semibold py-3 px-6 rounded-lg hover:bg-kaiju-light-pink hover:text-kaiju-pink transition-colors text-lg"
                   initial={{ opacity: 0, x: -20 }}
                   animate={isMenuOpen ? { opacity: 1, x: 0 } : { opacity: 0, x: -20 }}
                   transition={{ delay: index * 0.1 + 0.2 }}
                 >
                   {item.label}
-                </motion.button>
+                </MotionLink>
               ))}
 
               {/* Mobile Account Section */}
@@ -396,16 +387,17 @@ export default function Header() {
                   </div>
                 </div>
                 {accountItems.map((item, index) => (
-                  <motion.button
+                  <MotionLink
                     key={item.label}
-                    onClick={() => handleNavClick(item.href)}
+                    href={item.href}
+                    onClick={(event) => handleNavClick(event, item.href)}
                     className="block w-full text-left text-kaiju-navy font-semibold py-3 px-8 rounded-lg hover:bg-kaiju-light-pink hover:text-kaiju-pink transition-colors text-lg"
                     initial={{ opacity: 0, x: -20 }}
                     animate={isMenuOpen ? { opacity: 1, x: 0 } : { opacity: 0, x: -20 }}
                     transition={{ delay: (navItems.length + index) * 0.1 + 0.3 }}
                   >
                     {item.label}
-                  </motion.button>
+                  </MotionLink>
                 ))}
               </div>
             </div>

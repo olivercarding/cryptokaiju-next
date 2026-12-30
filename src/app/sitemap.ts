@@ -1,9 +1,11 @@
-// src/app/sitemap.ts - FIXED: Proper trailing slashes and complete page coverage
+// src/app/sitemap.ts
 import { MetadataRoute } from 'next'
 import KaijuBatchService from '@/lib/services/KaijuBatchService'
 import { getBlogPosts } from '@/lib/contentful'
 import { unstable_cache } from 'next/cache'
 import { listKaijuTokenIds } from '@/lib/server/kaijuTokens'
+import { blogPostPath } from '@/lib/blogSeo'
+import { PRIVACY_POLICY_UPDATED, TERMS_UPDATED } from '@/lib/legal'
 
 // The list is kept for an hour. Only a complete list is stored, and an
 // earlier one keeps being used if a refresh fails.
@@ -17,49 +19,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Helper to ensure trailing slash
   const withTrailingSlash = (url: string) => url.endsWith('/') ? url : `${url}/`
   
-  // Static pages - WITH trailing slashes
+  // Static pages. Pages that ask to stay out of search results (the wallet
+  // collection and the shipping form) are not listed. A date is given only
+  // where it is known: stamping every page with "now" tells crawlers nothing.
   const staticPages: MetadataRoute.Sitemap = [
+    { url: withTrailingSlash(baseUrl), changeFrequency: 'daily', priority: 1 },
+    { url: withTrailingSlash(`${baseUrl}/about`), changeFrequency: 'monthly', priority: 0.8 },
+    { url: withTrailingSlash(`${baseUrl}/kaijudex`), changeFrequency: 'weekly', priority: 0.9 },
+    { url: withTrailingSlash(`${baseUrl}/nft`), changeFrequency: 'monthly', priority: 0.6 },
+    { url: withTrailingSlash(`${baseUrl}/faq`), changeFrequency: 'monthly', priority: 0.5 },
+    { url: withTrailingSlash(`${baseUrl}/blog`), changeFrequency: 'weekly', priority: 0.7 },
     {
-      url: withTrailingSlash(baseUrl),
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1,
+      url: withTrailingSlash(`${baseUrl}/privacy`),
+      lastModified: new Date(PRIVACY_POLICY_UPDATED),
+      changeFrequency: 'yearly',
+      priority: 0.2,
     },
     {
-      url: withTrailingSlash(`${baseUrl}/about`),
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.8,
-    },
-    {
-      url: withTrailingSlash(`${baseUrl}/kaijudex`),
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.9,
-    },
-    {
-      url: withTrailingSlash(`${baseUrl}/my-kaiju`),
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.7,
-    },
-    {
-      url: withTrailingSlash(`${baseUrl}/nft`),
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-    {
-      url: withTrailingSlash(`${baseUrl}/faq`),
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.5,
-    },
-    {
-      url: withTrailingSlash(`${baseUrl}/blog`),
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.7,
+      url: withTrailingSlash(`${baseUrl}/terms`),
+      lastModified: new Date(TERMS_UPDATED),
+      changeFrequency: 'yearly',
+      priority: 0.2,
     },
   ]
 
@@ -69,15 +49,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const batches = await KaijuBatchService.getAllBatches()
   const batchPages: MetadataRoute.Sitemap = batches.map(batch => ({
     url: withTrailingSlash(`${baseUrl}/kaijudex/${batch.slug}`),
-    lastModified: new Date(),
     changeFrequency: 'monthly' as const,
     priority: batch.featured ? 0.8 : 0.6,
   }))
 
   const blogPosts = await getBlogPosts(100)
   const blogPages: MetadataRoute.Sitemap = blogPosts.map(post => ({
-    url: withTrailingSlash(`${baseUrl}/blog/${post.fields.slug}`),
-    lastModified: new Date(post.fields.publishDate || post.sys.updatedAt),
+    url: withTrailingSlash(`${baseUrl}${blogPostPath(String(post.fields.slug))}`),
+    lastModified: new Date(post.sys.updatedAt || post.fields.publishDate),
     changeFrequency: 'monthly' as const,
     priority: post.fields.featured ? 0.7 : 0.5,
   }))

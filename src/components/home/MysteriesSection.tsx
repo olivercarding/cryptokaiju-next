@@ -4,7 +4,9 @@
 import { useState, useRef } from 'react'
 import { motion, useInView } from 'framer-motion'
 import { ChevronRight, Sparkles } from 'lucide-react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+
+const MotionLink = motion.create(Link)
 
 interface Character {
   name: string
@@ -14,58 +16,15 @@ interface Character {
   nftImage: string
   physicalImage: string
   backgroundColor: string
-  url: string // Custom URL for each character
+  /** The character's page on this site. */
+  url: string
 }
 
 interface MysteriesSectionProps {
   title?: string
   subtitle?: string
-  characters?: Character[]
-  onLearnMore?: (characterName: string) => void
+  characters: Character[]
 }
-
-const defaultCharacters: Character[] = [
-  {
-    name: 'Uri',
-    type: 'Plush',
-    essence: 'Glows in the dark',
-    description: 'A mysterious ghost-like entity that illuminates the darkness with an ethereal glow.',
-    nftImage: '/images/Ghost1.png',
-    physicalImage: '/images/uri-physical.jpg',
-    backgroundColor: 'bg-purple-100',
-    url: '/kaijudx/uri'
-  },
-  {
-    name: 'Kappa',
-    type: 'Vinyl',
-    essence: 'Water manipulation',
-    description: 'Ancient water spirit with the ability to control rivers and rain.',
-    nftImage: '/images/kappa.png',
-    physicalImage: '/images/kappa-physical.jpg',
-    backgroundColor: 'bg-blue-100',
-    url: '/kaijudx/kappa'
-  },
-  {
-    name: 'Ryuu',
-    type: 'Plush',
-    essence: 'Fire breathing',
-    description: 'A legendary dragon whose flames can forge the strongest metals.',
-    nftImage: '/images/dragon.png',
-    physicalImage: '/images/ryuu-physical.jpg',
-    backgroundColor: 'bg-red-100',
-    url: '/kaijudx/ryuu'
-  },
-  {
-    name: 'Fenikkusu',
-    type: 'Vinyl',
-    essence: 'Eternal rebirth',
-    description: 'The immortal phoenix that rises from ashes stronger than before.',
-    nftImage: '/images/phoenix.png',
-    physicalImage: '/images/phoenix-physical.jpg',
-    backgroundColor: 'bg-pink-100',
-    url: '/kaijudx/fenikkusu'
-  }
-]
 
 function PhysicalProductCard({ 
   character, 
@@ -75,19 +34,6 @@ function PhysicalProductCard({
   index: number
 }) {
   const [isHovered, setIsHovered] = useState(false)
-  const router = useRouter()
-  
-  // Convert character name to URL slug
-  const getCharacterSlug = (name: string) => {
-    return name.toLowerCase()
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '')
-  }
-
-  const handleDiscoverClick = () => {
-    const slug = getCharacterSlug(character.name)
-    router.push(`/kaijudex/${slug}`)
-  }
   
   return (
     <motion.div
@@ -127,7 +73,7 @@ function PhysicalProductCard({
               className="w-full h-full object-contain drop-shadow-lg"
               onError={(e) => {
                 const target = e.target as HTMLImageElement
-                target.src = '/images/placeholder-physical.jpg'
+                if (!target.src.endsWith('/images/placeholder-kaiju.png')) target.src = '/images/placeholder-kaiju.png'
               }}
             />
             
@@ -158,7 +104,7 @@ function PhysicalProductCard({
                 }}
                 onError={(e) => {
                   const target = e.target as HTMLImageElement
-                  target.src = '/images/placeholder-kaiju.png'
+                  if (!target.src.endsWith('/images/placeholder-kaiju.png')) target.src = '/images/placeholder-kaiju.png'
                 }}
               />
             </div>
@@ -212,9 +158,9 @@ function PhysicalProductCard({
 
           {/* Button at bottom - fixed positioning */}
           <div className="pt-4">
-            <motion.button
-              onClick={handleDiscoverClick}
-              className="w-full bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300"
+            <MotionLink
+              href={character.url}
+              className="block w-full text-center bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300"
               whileHover={{ scale: 1.05, y: -2 }}
               whileTap={{ scale: 0.95 }}
             >
@@ -222,7 +168,7 @@ function PhysicalProductCard({
                 Discover {character.name}
                 <ChevronRight className="w-4 h-4" />
               </span>
-            </motion.button>
+            </MotionLink>
           </div>
         </div>
       </div>
@@ -233,12 +179,10 @@ function PhysicalProductCard({
 function MysteriesSection({
   title = "Physical Collectibles Available",
   subtitle = "Each mystery box contains one of these incredible physical collectibles, each paired with a unique NFT. Check out what you can collect!",
-  characters = defaultCharacters,
-  onLearnMore
+  characters,
 }: MysteriesSectionProps) {
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: "-100px" })
-  const router = useRouter()
 
   const handleMainCTAClick = () => {
     const heroElement = document.querySelector('#hero')

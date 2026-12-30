@@ -7,24 +7,27 @@ import { blogSchema, createJsonLd } from '@/lib/structured-data'
 
 // SEO metadata for the blog listing page
 export const metadata: Metadata = {
-  title: 'Blog | CryptoKaiju',
+  // The site layout adds " | CryptoKaiju".
+  title: 'Blog',
   description: 'Latest news, insights, and stories from the CryptoKaiju universe. Discover the intersection of digital collectibles and physical toys.',
   keywords: ['CryptoKaiju', 'blog', 'digital collectibles', 'NFT', 'blockchain', 'toys'],
   openGraph: {
     title: 'CryptoKaiju Blog',
     description: 'Latest news and insights from CryptoKaiju',
-    images: ['/images/blog-og-image.jpg'],
+    images: [{ url: '/images/og-default.jpg', width: 1200, height: 630, alt: 'CryptoKaiju' }],
     type: 'website',
+    url: '/blog/',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'CryptoKaiju Blog',
     description: 'Latest news and insights from CryptoKaiju',
-    images: ['/images/blog-og-image.jpg'],
+    images: ['/images/og-default.jpg'],
   },
   alternates: {
+    canonical: '/blog/',
     types: {
-      'application/rss+xml': '/blog/rss',
+      'application/rss+xml': '/blog/rss/',
     },
   },
 }
