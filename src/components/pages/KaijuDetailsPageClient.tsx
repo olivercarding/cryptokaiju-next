@@ -13,6 +13,7 @@ import type { KaijuNFT } from '@/lib/services/BlockchainCryptoKaijuService'
 import { ipfsProxyPath } from '@/lib/ipfsUrl'
 import { ErrorType } from '@/lib/utils/errorHandling'
 import { loopForever } from '@/lib/motion'
+import HeroBackdrop from '@/components/shared/HeroBackdrop'
 
 interface KaijuDetailsPageClientProps {
   tokenId: string
@@ -23,7 +24,6 @@ interface KaijuDetailsPageClientProps {
 interface TraitData {
   trait_type: string
   value: string
-  rarity?: number
 }
 
 interface OpenSeaTrait {
@@ -37,10 +37,12 @@ interface IPFSAttribute {
   [key: string]: any
 }
 
-const TraitCard = ({ traitType, value, rarity }: { 
+/** A trait is shown unless it is missing or blank. 0 and "false" are real values. */
+const hasValue = (value: unknown): boolean => value !== undefined && value !== null && value !== ''
+
+const TraitCard = ({ traitType, value }: {
   traitType: string
   value: string
-  rarity?: number 
 }) => (
   <motion.div
     initial={{ opacity: 0, scale: 0.9 }}
@@ -54,11 +56,6 @@ const TraitCard = ({ traitType, value, rarity }: {
     <div className="text-kaiju-navy font-bold text-lg capitalize mb-1">
       {value}
     </div>
-    {rarity && (
-      <div className="text-kaiju-pink text-xs font-mono">
-        {rarity}% have this trait
-      </div>
-    )}
   </motion.div>
 )
 
@@ -75,11 +72,6 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
   const [imageError, setImageError] = useState(false)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const { share, notice: shareNotice } = useShare()
-
-  // Decorative particles use random positions, so they are added after the
-  // page has loaded to keep the server and browser HTML identical.
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
 
   // Update page title when kaiju data loads
   useEffect(() => {
@@ -130,8 +122,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
         if (trait.trait_type && trait.value !== undefined && trait.value !== null) {
           traits.push({
             trait_type: trait.trait_type,
-            value: trait.value.toString(),
-            rarity: 0 // Calculate from trait counts if needed
+            value: trait.value.toString()
           })
         }
       })
@@ -142,22 +133,20 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
       if (Array.isArray(kaiju.ipfsData.attributes)) {
         // Handle array format
         kaiju.ipfsData.attributes.forEach((attr: IPFSAttribute) => {
-          if (attr.trait_type && attr.value && !['dob', 'nfc'].includes(attr.trait_type.toLowerCase())) {
+          if (attr.trait_type && hasValue(attr.value) && !['dob', 'nfc'].includes(attr.trait_type.toLowerCase())) {
             traits.push({
               trait_type: attr.trait_type,
-              value: attr.value.toString(),
-              rarity: 0
+              value: attr.value.toString()
             })
           }
         })
       } else if (typeof kaiju.ipfsData.attributes === 'object' && kaiju.ipfsData.attributes !== null) {
         // Handle object format
         Object.entries(kaiju.ipfsData.attributes).forEach(([key, value]) => {
-          if (value && !['dob', 'nfc'].includes(key.toLowerCase())) {
+          if (hasValue(value) && !['dob', 'nfc'].includes(key.toLowerCase())) {
             traits.push({
               trait_type: key,
-              value: value.toString(),
-              rarity: 0
+              value: value.toString()
             })
           }
         })
@@ -248,47 +237,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
       <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* HERO SECTION - DARK WITH KAIJU INFO */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
-          {/* Animated background elements */}
-          <div className="absolute inset-0">
-            <motion.div 
-              className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_50%,theme(colors.kaiju-pink/20)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1, 1.2, 1],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ duration: 8, repeat: loopForever() }}
-            />
-            <motion.div 
-              className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1.2, 1, 1.2],
-                opacity: [0.4, 0.2, 0.4]
-              }}
-              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
-            />
-          </div>
-
-          {/* Floating particles */}
-          {mounted && [...Array(15)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute w-1 h-1 bg-kaiju-pink rounded-full opacity-60"
-              style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-              }}
-              animate={{
-                y: [0, -100, 0],
-                opacity: [0, 1, 0],
-                scale: [0, 1, 0]
-              }}
-              transition={{
-                duration: Math.random() * 3 + 2,
-                repeat: loopForever(),
-                delay: Math.random() * 2,
-              }}
-            />
-          ))}
+          <HeroBackdrop />
           
           <div className="relative z-10 max-w-7xl mx-auto px-6">
             {/* Back Navigation */}
@@ -429,7 +378,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                   </div>
                   
                   {/* Shown only when a real rank is known. */}
-                  {openSeaData?.rarity?.rank && (
+                  {openSeaData?.rarity?.rank ? (
                     <div className="bg-white/5 rounded-lg p-4 border border-white/10 backdrop-blur-sm">
                       <div className="flex items-center gap-2 text-white/60 text-sm font-mono mb-1">
                         <Star className="w-4 h-4" />
@@ -437,7 +386,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                       </div>
                       <div className="text-white font-bold">#{openSeaData.rarity.rank}</div>
                     </div>
-                  )}
+                  ) : null}
                 </div>
 
                 {/* External Links */}
@@ -577,7 +526,6 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                       <TraitCard 
                         traitType={trait.trait_type}
                         value={trait.value}
-                        rarity={trait.rarity}
                       />
                     </motion.div>
                   ))}

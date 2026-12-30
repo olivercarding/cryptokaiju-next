@@ -5,9 +5,25 @@ import { motion } from 'framer-motion'
 import { ArrowLeft, Users, Heart, Zap } from 'lucide-react'
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
-import { loopForever } from '@/lib/motion'
+import HeroBackdrop from '@/components/shared/HeroBackdrop'
+import { FOUNDED_YEAR } from '@/content/site'
 
-export default function AboutPageClient() {
+// Written out in full so the stylesheet includes them.
+const STAT_COLUMNS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3' }
+
+interface AboutPageClientProps {
+  /** How many Kaiju exist, rounded down and ready to show, from the blockchain. null if unknown. */
+  mintedBadge: string | null
+  /** How many designs the Kaijudex lists. null if unknown. */
+  designCount: number | null
+}
+
+export default function AboutPageClient({ mintedBadge, designCount }: AboutPageClientProps) {
+  const stats = [
+    { label: 'Launched', value: String(FOUNDED_YEAR) },
+    ...(mintedBadge ? [{ label: 'Kaiju Minted', value: mintedBadge }] : []),
+    ...(designCount ? [{ label: designCount === 1 ? 'Character Design' : 'Character Designs', value: String(designCount) }] : []),
+  ]
   return (
     <>
       <Header />
@@ -15,47 +31,7 @@ export default function AboutPageClient() {
       <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* Dark Hero Section */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
-          {/* Animated background elements */}
-          <div className="absolute inset-0">
-            <motion.div 
-              className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_50%,theme(colors.kaiju-pink/20)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1, 1.2, 1],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ duration: 8, repeat: loopForever() }}
-            />
-            <motion.div 
-              className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1.2, 1, 1.2],
-                opacity: [0.4, 0.2, 0.4]
-              }}
-              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
-            />
-          </div>
-
-          {/* Floating particles */}
-          {[...Array(15)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute w-1 h-1 bg-kaiju-pink rounded-full opacity-60"
-              style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-              }}
-              animate={{
-                y: [0, -100, 0],
-                opacity: [0, 1, 0],
-                scale: [0, 1, 0]
-              }}
-              transition={{
-                duration: Math.random() * 3 + 2,
-                repeat: loopForever(),
-                delay: Math.random() * 2,
-              }}
-            />
-          ))}
+          <HeroBackdrop />
           
           <div className="relative z-10 max-w-7xl mx-auto px-6">
             {/* Back Navigation */}
@@ -180,24 +156,17 @@ export default function AboutPageClient() {
               className="bg-gradient-to-r from-kaiju-navy to-kaiju-purple-dark rounded-3xl p-8 text-white mb-12"
             >
               <h3 className="text-2xl font-bold text-center mb-8">Proven Track Record</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-                <div>
-                  <div className="text-3xl font-black text-kaiju-pink-light mb-2">1,600+</div>
-                  <div className="text-sm opacity-90">Toys Delivered</div>
-                </div>
-                <div>
-                  <div className="text-3xl font-black text-kaiju-pink-light mb-2">100%</div>
-                  <div className="text-sm opacity-90">Delivery Record</div>
-                </div>
-                <div>
-                  <div className="text-3xl font-black text-kaiju-pink-light mb-2">30+</div>
-                  <div className="text-sm opacity-90">Countries</div>
-                </div>
-                <div>
-                  <div className="text-3xl font-black text-kaiju-pink-light mb-2">6</div>
-                  <div className="text-sm opacity-90">Years Strong</div>
-                </div>
-              </div>
+              {/* Every figure here is read from somewhere: the launch year from
+                  the site's own facts, the rest from the blockchain and the
+                  Kaijudex. A figure that could not be read is left out. */}
+              <dl className={`grid grid-cols-1 ${STAT_COLUMNS[stats.length] ?? ''} gap-6 text-center`}>
+                {stats.map(stat => (
+                  <div key={stat.label} className="flex flex-col-reverse">
+                    <dt className="text-sm opacity-90">{stat.label}</dt>
+                    <dd className="text-3xl font-black text-kaiju-pink-light mb-2">{stat.value}</dd>
+                  </div>
+                ))}
+              </dl>
             </motion.div>
 
             {/* Recognition & Community */}

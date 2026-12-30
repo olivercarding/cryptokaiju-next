@@ -1,6 +1,7 @@
 // src/components/layout/Footer.tsx
 'use client'
 
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -71,7 +72,10 @@ const footerSections = [
 ]
 
 export default function Footer() {
-  const currentYear = new Date().getFullYear()
+  // A page built in December is still being served in January. The year in
+  // the saved page is left alone while the browser takes over, then corrected.
+  const [yearNow, setYearNow] = useState<number | null>(null)
+  useEffect(() => setYearNow(new Date().getFullYear()), [])
   const { openSettings } = useConsent()
 
   return (
@@ -200,7 +204,7 @@ export default function Footer() {
             {/* Copyright */}
             <div className="text-white/60 text-sm text-center md:text-left">
               <p>
-                © {currentYear} CryptoKaiju. All rights reserved.{' '}
+                © <span key={yearNow ?? 'saved'} suppressHydrationWarning>{yearNow ?? new Date().getFullYear()}</span> CryptoKaiju. All rights reserved.{' '}
                 <button
                   type="button"
                   onClick={openSettings}

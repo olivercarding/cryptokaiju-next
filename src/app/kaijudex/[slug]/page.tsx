@@ -1,9 +1,8 @@
 // src/app/kaijudex/[slug]/page.tsx - ENHANCED WITH CONTENTFUL SEO
 import { cache } from 'react'
-import { jsonForScript } from '@/lib/safeUrl'
+import { createJsonLd } from '@/lib/structured-data'
 import { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import Script from 'next/script'
 import KaijuBatchService from '@/lib/services/KaijuBatchService'
 import BatchDetailPageClient from '@/components/pages/BatchDetailPageClient'
 import { batchProductMeta, generateBatchMetadata, generateBatchStructuredData } from '@/lib/seo'
@@ -50,18 +49,13 @@ export default async function BatchDetailPage({ params }: BatchPageProps) {
     notFound()
   }
 
-  // 🆕 Generate structured data for SEO
-  const structuredData = generateBatchStructuredData(batch)
-
   return (
     <>
-      {/* 🆕 JSON-LD Structured Data */}
-      <Script
-        id={`batch-structured-data-${batch.slug}`}
+      {/* A plain script element, so the data is in the HTML the server sends
+          and search engines read it without running the page. */}
+      <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonForScript(structuredData)
-        }}
+        dangerouslySetInnerHTML={createJsonLd(generateBatchStructuredData(batch))}
       />
 
       <BatchDetailPageClient batch={batch} />
