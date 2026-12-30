@@ -12,9 +12,9 @@ import { ipfsPathOf, isValidTokenId, lookupKaijuToken, traitsOf, type KaijuToken
 import type { KaijuNFT } from '@/lib/services/BlockchainCryptoKaijuService'
 
 interface KaijuDetailsPageProps {
-  params: {
+  params: Promise<{
     tokenId: string
-  }
+  }>
 }
 
 const SITE_URL = 'https://cryptokaiju.io'
@@ -57,7 +57,7 @@ function imagePath(token: KaijuToken): string | null {
 const NOT_FOUND_METADATA: Metadata = { title: 'Kaiju not found', robots: { index: false } }
 
 export async function generateMetadata({ params }: KaijuDetailsPageProps): Promise<Metadata> {
-  const { tokenId } = params
+  const { tokenId } = await params
   // The page itself answers 404 or reports an outage; here we only avoid
   // describing a token we could not read.
   if (!isValidTokenId(tokenId)) return NOT_FOUND_METADATA
@@ -164,7 +164,7 @@ function toClientKaiju(token: KaijuToken): KaijuNFT {
 }
 
 export default async function KaijuDetailsPage({ params }: KaijuDetailsPageProps) {
-  const { tokenId } = params
+  const { tokenId } = await params
   if (!isValidTokenId(tokenId)) notFound()
 
   // Throws when the chain cannot be read: error.tsx is shown, nothing is

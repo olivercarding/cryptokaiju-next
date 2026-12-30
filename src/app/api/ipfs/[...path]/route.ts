@@ -1,7 +1,7 @@
 // src/app/api/ipfs/[...path]/route.ts
 // Serves CryptoKaiju images and metadata from IPFS through our gateways.
-// Only images and JSON are returned; everything else is refused. Caching is
-// left to the CDN and browser (IPFS content never changes for a given CID).
+// Only images and JSON are returned; everything else is refused. Responses
+// are cached by the CDN and browser (IPFS content never changes for a given CID).
 
 import { NextRequest, NextResponse } from 'next/server'
 import { classifyIpfsContentType, resolveIpfsPath } from '@/lib/server/proxyRules'
@@ -39,6 +39,9 @@ async function fetchFromGateway(gateway: (typeof GATEWAYS)[number], ipfsPath: st
       signal: controller.signal,
       headers: { Accept: 'application/json, image/*' },
       redirect: 'follow',
+      // Keep a fetched file (IPFS content never changes for a given CID).
+      // Next.js 14 did this by default; from 15 it has to be asked for.
+      cache: 'force-cache',
     })
     if (!response.ok) return null
 
@@ -74,8 +77,9 @@ async function fetchFromGateway(gateway: (typeof GATEWAYS)[number], ipfsPath: st
   }
 }
 
-export async function GET(request: NextRequest, { params }: { params: { path: string[] } }) {
-  const ipfsPath = resolveIpfsPath(params.path ?? [])
+export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+  const { path } = await params
+  const ipfsPath = resolveIpfsPath(path ?? [])
   if (!ipfsPath) {
     return NextResponse.json({ error: 'Invalid IPFS path' }, { status: 400, headers: { ...BASE_HEADERS, 'Cache-Control': FAILURE_CACHE } })
   }

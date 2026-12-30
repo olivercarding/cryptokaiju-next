@@ -20,7 +20,7 @@ const NOTICE_MS = 3000
  */
 export function useShare() {
   const [notice, setNotice] = useState<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>()
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => () => clearTimeout(timer.current), [])
 

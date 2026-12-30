@@ -4,7 +4,7 @@
 import { motion } from 'framer-motion'
 import { ArrowLeft, HelpCircle, ChevronDown, ChevronUp, Zap, Shield, Package, CreditCard } from 'lucide-react'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type JSX } from 'react'
 import Header from '@/components/layout/Header'
 import { CLOSED_PANEL, loopForever } from '@/lib/motion'
 

@@ -9,9 +9,9 @@ import BatchDetailPageClient from '@/components/pages/BatchDetailPageClient'
 import { batchProductMeta, generateBatchMetadata, generateBatchStructuredData } from '@/lib/seo'
 
 interface BatchPageProps {
-  params: {
+  params: Promise<{
     slug: string
-  }
+  }>
 }
 
 // One read per request, shared by the metadata and the page. A failed read
@@ -19,7 +19,8 @@ interface BatchPageProps {
 const getBatch = cache((slug: string) => KaijuBatchService.getBatchBySlug(slug))
 
 export async function generateMetadata({ params }: BatchPageProps): Promise<Metadata> {
-  const batch = await getBatch(params.slug)
+  const { slug } = await params
+  const batch = await getBatch(slug)
 
   if (!batch) {
     return {
@@ -43,7 +44,8 @@ export async function generateStaticParams() {
 export const revalidate = 300 // Revalidate every 5 minutes
 
 export default async function BatchDetailPage({ params }: BatchPageProps) {
-  const batch = await getBatch(params.slug)
+  const { slug } = await params
+  const batch = await getBatch(slug)
 
   // Only a batch that really does not exist is a 404.
   if (!batch) {

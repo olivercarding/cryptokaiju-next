@@ -15,8 +15,9 @@ function errorResponse(status: number, error: string, code: string) {
   return NextResponse.json({ error, code }, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 
-export async function GET(request: NextRequest, { params }: { params: { path: string[] } }) {
-  const upstreamPath = resolveOpenSeaPath(params.path ?? [])
+export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+  const { path } = await params
+  const upstreamPath = resolveOpenSeaPath(path ?? [])
   if (!upstreamPath) return errorResponse(404, 'Not found', 'NOT_FOUND')
 
   if (isRateLimited(`opensea:${getClientKey(request.headers)}`, 120, 60_000)) {
