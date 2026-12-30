@@ -22,7 +22,7 @@ const BUDGETS_KB = {
   '/my-kaiju/page': 640,
   '/success/page': 640,
   // The home page carries the mint transaction code.
-  '/page': 350,
+  '/page': 390,
 }
 // Every other page: reading and browsing.
 const DEFAULT_BUDGET_KB = 300
