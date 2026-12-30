@@ -5,6 +5,7 @@ import { motion } from 'framer-motion'
 import { ArrowLeft, FileText, Scale, Shield } from 'lucide-react'
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
+import { TERMS_UPDATED, formatLegalDate } from '@/lib/legal'
 
 export default function TermsPage() {
   return (
@@ -58,7 +59,7 @@ export default function TermsPage() {
                 Please read these terms carefully. By using CryptoKaiju, you agree to be bound by these conditions.
               </p>
               <p className="text-sm text-white/70 mt-4">
-                Last updated: July 12, 2025
+                Last updated: {formatLegalDate(TERMS_UPDATED)}
               </p>
             </motion.div>
           </div>
@@ -152,7 +153,7 @@ export default function TermsPage() {
                 <section>
                   <h2 className="text-2xl font-bold text-kaiju-navy mb-4">4. Payment and Pricing</h2>
                   <p className="text-gray-700 leading-relaxed mb-4">
-                    NFT minting requires Ethereum (ETH) plus gas fees. Merchandise can be purchased with cryptocurrency or traditional payment methods (Stripe/PayPal). Prices are subject to change without notice. All sales are final unless the product is defective or undelivered.
+                    Minting and delivery are paid for in Ethereum (ETH) from your own wallet, plus network gas fees. We do not take card payments on this site; if your wallet offers a way to buy ETH with a card, that purchase is with the wallet provider, not with us. Prices are subject to change without notice. All sales are final unless the product is defective or undelivered.
                   </p>
                   
                   <h3 className="text-xl font-semibold text-kaiju-navy mb-3">4.1 Refund Policy</h3>

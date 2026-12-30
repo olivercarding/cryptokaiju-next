@@ -5,6 +5,7 @@ import { motion } from 'framer-motion'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Twitter, Instagram, MessageCircle, Send, ExternalLink, Heart } from 'lucide-react'
+import { useConsent } from '@/components/consent/ConsentProvider'
 
 // Social media links configuration
 const socialLinks = [
@@ -70,6 +71,7 @@ const footerSections = [
 
 export default function Footer() {
   const currentYear = new Date().getFullYear()
+  const { openSettings } = useConsent()
 
   return (
     <footer className="bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy text-white">
@@ -196,7 +198,16 @@ export default function Footer() {
           >
             {/* Copyright */}
             <div className="text-white/60 text-sm text-center md:text-left">
-              <p>© {currentYear} CryptoKaiju. All rights reserved.</p>
+              <p>
+                © {currentYear} CryptoKaiju. All rights reserved.{' '}
+                <button
+                  type="button"
+                  onClick={openSettings}
+                  className="underline text-white/70 hover:text-white transition-colors"
+                >
+                  Cookie settings
+                </button>
+              </p>
               <p className="mt-1">
                 Contract:{' '}
                 <a 
