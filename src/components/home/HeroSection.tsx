@@ -17,6 +17,9 @@ import { browserStorage, confirmMint, recordMint, removeMint } from '@/lib/shipp
 const CLAIM_API_URL =
   process.env.NEXT_PUBLIC_CLAIM_API_URL || 'https://us-central1-merkle-minter.cloudfunctions.net/claim'
 
+// Hands a reservation back. Present on newer versions of the claim service.
+const RELEASE_API_URL = /\/claim\/?$/.test(CLAIM_API_URL) ? CLAIM_API_URL.replace(/\/claim\/?$/, '/release') : null
+
 type Notice = { kind: 'error' | 'info'; text: string }
 
 interface HeroSectionProps {
@@ -35,6 +38,8 @@ interface UserClaim {
   nfcId: string;
   tokenUri: string;
   birthday: number;
+  /** Lets the reservation be handed back if the collector removes the box. */
+  reservationToken?: string;
 }
 
 interface MintedNFT {
@@ -119,6 +124,16 @@ export default function HeroSection({
 
     try {
       const response = await fetch(CLAIM_API_URL, { signal: AbortSignal.timeout(15000) })
+      if (response.status === 429) {
+        const limit = await response.json().catch(() => null)
+        setNotice({
+          kind: 'info',
+          text: limit?.error === 'reservation_limit'
+            ? 'You have reached the number of boxes that can be reserved at once. Mint or remove some first.'
+            : 'Too many requests. Please wait a minute and try again.'
+        })
+        return
+      }
       if (!response.ok) throw new Error(`Claim service returned ${response.status}`)
       const data = await response.json()
       const result = data.result
@@ -136,6 +151,7 @@ export default function HeroSection({
 
       const claim = result[0]
       const { proof, nfcId, tokenUri, birthday } = claim
+      const reservationToken = typeof claim.reservationToken === 'string' ? claim.reservationToken : undefined
       if (!Array.isArray(proof) || !nfcId || !tokenUri) {
         setNotice({ kind: 'error', text: 'The reservation came back incomplete. Please try again.' })
         return
@@ -143,7 +159,7 @@ export default function HeroSection({
 
       setNumToMint(prev => prev + 1)
       setMinActive(true)
-      setUserClaims(arr => [...arr, { nfcId, tokenUri, birthday }])
+      setUserClaims(arr => [...arr, { nfcId, tokenUri, birthday, reservationToken }])
       setProofs(arr => [...arr, proof])
 
     } catch (error) {
@@ -158,6 +174,18 @@ export default function HeroSection({
   // Remove reservation
   const removeReservation = () => {
     if (numToMint > 0) {
+      // Hand the box back so someone else can have it. Best effort: an
+      // unreleased reservation simply runs out by itself.
+      const removed = userClaims[userClaims.length - 1]
+      if (removed?.reservationToken && RELEASE_API_URL) {
+        fetch(RELEASE_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tokens: [removed.reservationToken] }),
+          keepalive: true,
+        }).catch(() => {})
+      }
+
       setNumToMint(prev => prev - 1)
       setUserClaims(prev => prev.slice(0, -1))
       setProofs(prev => prev.slice(0, -1))
