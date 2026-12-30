@@ -1,236 +1,144 @@
 // src/app/api/orders/route.ts
+// Saves a shipping order after checking the payment on-chain.
+// There is deliberately no GET handler: orders cannot be looked up publicly.
+
+import { randomBytes } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
+import { calculateShippingUSD } from '@/lib/shipping'
+import {
+  createOrder,
+  findOrderByTransaction,
+  findOrdersForNfcIds,
+  isOrderStoreConfigured,
+} from '@/lib/server/airtableOrders'
+import { RpcUnavailableError } from '@/lib/server/ethRpc'
+import { parseOrderRequest } from '@/lib/server/orderValidation'
+import { checkTokenOwnership, verifyShippingPayment } from '@/lib/server/paymentVerification'
+import { getClientKey, isRateLimited } from '@/lib/server/rateLimit'
 
-interface MintedNFT {
-  nfcId: string
-  name: string
-  tokenUri: string
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const MAX_BODY_BYTES = 20_000
+
+function json(body: Record<string, unknown>, status: number) {
+  return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 
-interface ShippingInfo {
-  firstName: string
-  lastName: string
-  email: string
-  phone: string
-  address1: string
-  address2: string
-  city: string
-  state: string
-  postalCode: string
-  country: string
-  specialInstructions: string
-}
-
-interface OrderData {
-  orderNumber: string
-  mintedNFTs: MintedNFT[]
-  shippingInfo: ShippingInfo
-  shippingCost: number
-  currency: string
-  status: string
-  createdAt: string
-}
-
-// Airtable configuration
-const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID
-const AIRTABLE_TABLE_NAME = process.env.AIRTABLE_TABLE_NAME || 'Orders'
-const AIRTABLE_API_KEY = process.env.AIRTABLE_API_KEY
-
-if (!AIRTABLE_BASE_ID || !AIRTABLE_API_KEY) {
-  console.warn('⚠️ Airtable credentials not configured. Orders will be logged to console.')
+function newOrderNumber(): string {
+  const time = Date.now().toString(36).toUpperCase()
+  const random = randomBytes(3).toString('hex').toUpperCase()
+  return `CK-${time}-${random}`
 }
 
 export async function POST(request: NextRequest) {
+  if (isRateLimited(`orders:${getClientKey(request.headers)}`, 20, 60_000)) {
+    return json({ error: 'Too many requests. Please wait a minute and try again.', code: 'rate_limited', retryable: true }, 429)
+  }
+
+  let body: unknown
   try {
-    const orderData: OrderData = await request.json()
+    const raw = await request.text()
+    if (raw.length > MAX_BODY_BYTES) return json({ error: 'Request too large', code: 'invalid_request' }, 413)
+    body = JSON.parse(raw)
+  } catch {
+    return json({ error: 'Invalid request body', code: 'invalid_request' }, 400)
+  }
 
-    // Validate required fields
-    if (!orderData.orderNumber || !orderData.mintedNFTs || !orderData.shippingInfo) {
-      return NextResponse.json(
-        { error: 'Missing required order data' },
-        { status: 400 }
-      )
-    }
+  const parsed = parseOrderRequest(body)
+  if (!parsed.ok) return json({ error: parsed.error, code: 'invalid_request' }, 400)
+  const order = parsed.order
 
-    // Validate shipping info
-    const { shippingInfo } = orderData
-    if (!shippingInfo.firstName || !shippingInfo.lastName || !shippingInfo.email || !shippingInfo.address1) {
-      return NextResponse.json(
-        { error: 'Missing required shipping information' },
-        { status: 400 }
-      )
-    }
-
-    // Prepare NFTs data for Airtable
-    const nftsString = orderData.mintedNFTs.map(nft => 
-      `${nft.name} (NFC: ${nft.nfcId})`
-    ).join(', ')
-
-    // Prepare full address
-    const fullAddress = [
-      shippingInfo.address1,
-      shippingInfo.address2,
-      shippingInfo.city,
-      shippingInfo.state,
-      shippingInfo.postalCode,
-      shippingInfo.country
-    ].filter(Boolean).join(', ')
-
-    // Prepare record for Airtable
-    const airtableRecord = {
-      fields: {
-        'Order Number': orderData.orderNumber,
-        'Status': orderData.status,
-        'Customer Name': `${shippingInfo.firstName} ${shippingInfo.lastName}`,
-        'Email': shippingInfo.email,
-        'Phone': shippingInfo.phone || '',
-        'Shipping Address': fullAddress,
-        'Special Instructions': shippingInfo.specialInstructions || '',
-        'NFTs': nftsString,
-        'NFT Count': orderData.mintedNFTs.length,
-        'Shipping Cost': orderData.shippingCost,
-        'Currency': orderData.currency,
-        'Created At': orderData.createdAt,
-        'NFC IDs': orderData.mintedNFTs.map(nft => nft.nfcId).join(', '),
-        'Token URIs': orderData.mintedNFTs.map(nft => nft.tokenUri).join(', ')
-      }
-    }
-
-    // If Airtable is configured, send to Airtable
-    if (AIRTABLE_BASE_ID && AIRTABLE_API_KEY) {
-      console.log('📤 Sending order to Airtable...')
-      
-      const airtableResponse = await fetch(
-        `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${AIRTABLE_TABLE_NAME}`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${AIRTABLE_API_KEY}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(airtableRecord)
-        }
-      )
-
-      if (!airtableResponse.ok) {
-        const errorData = await airtableResponse.text()
-        console.error('❌ Airtable API error:', errorData)
-        throw new Error(`Airtable API error: ${airtableResponse.status}`)
-      }
-
-      const airtableResult = await airtableResponse.json()
-      console.log('✅ Order saved to Airtable:', airtableResult.id)
-
-      // Return success response with Airtable record ID
-      return NextResponse.json({
-        success: true,
-        orderNumber: orderData.orderNumber,
-        airtableId: airtableResult.id,
-        message: 'Order submitted successfully'
-      })
-
-    } else {
-      // Fallback: Log to console if Airtable not configured
-      console.log('📋 DEMO MODE - Order would be saved to Airtable:')
-      console.log('Order Number:', orderData.orderNumber)
-      console.log('Customer:', `${shippingInfo.firstName} ${shippingInfo.lastName}`)
-      console.log('Email:', shippingInfo.email)
-      console.log('Address:', fullAddress)
-      console.log('NFTs:', nftsString)
-      console.log('Shipping Cost:', `${orderData.shippingCost} ${orderData.currency}`)
-      console.log('Created:', orderData.createdAt)
-
-      // Return success response for demo
-      return NextResponse.json({
-        success: true,
-        orderNumber: orderData.orderNumber,
-        demo: true,
-        message: 'Order logged successfully (demo mode)'
-      })
-    }
-
-  } catch (error) {
-    console.error('❌ Error processing order:', error)
-    
-    return NextResponse.json(
-      { 
-        error: 'Failed to process order',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
+  if (!isOrderStoreConfigured()) {
+    console.error('[orders] order storage is not configured')
+    return json(
+      { error: 'Orders cannot be saved right now. Your payment is safe; please try again shortly.', code: 'store_unavailable', retryable: true },
+      503
     )
   }
-}
 
-// GET endpoint to retrieve orders (optional - for admin/status checking)
-export async function GET(request: NextRequest) {
+  const reviewReasons: string[] = []
+
+  // 1. Same payment already recorded? Then this is a retry: return that order.
   try {
-    const { searchParams } = new URL(request.url)
-    const orderNumber = searchParams.get('orderNumber')
+    const existing = await findOrderByTransaction(order.transactionHash)
+    if (existing) return json({ success: true, orderNumber: existing, duplicate: true }, 200)
+  } catch (error) {
+    console.error('[orders] duplicate check failed:', error instanceof Error ? error.name : 'unknown')
+    reviewReasons.push('Could not check whether this payment was already used')
+  }
 
-    if (!orderNumber) {
-      return NextResponse.json(
-        { error: 'Order number required' },
-        { status: 400 }
-      )
-    }
+  // 2. Check the payment on-chain.
+  const expectedUSD = calculateShippingUSD(order.shippingInfo.country, order.mintedNFTs.length)
+  let payment
+  try {
+    payment = await verifyShippingPayment({
+      transactionHash: order.transactionHash,
+      walletAddress: order.walletAddress,
+      expectedUSD,
+    })
+  } catch (error) {
+    const code = error instanceof RpcUnavailableError ? 'chain_unavailable' : 'verification_failed'
+    console.error('[orders] payment verification error:', code)
+    return json(
+      { error: 'We could not confirm your payment yet. Your payment is safe; please try again shortly.', code, retryable: true },
+      503
+    )
+  }
 
-    // If Airtable is configured, fetch from Airtable
-    if (AIRTABLE_BASE_ID && AIRTABLE_API_KEY) {
-      const airtableResponse = await fetch(
-        `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${AIRTABLE_TABLE_NAME}?filterByFormula={Order Number}='${orderNumber}'`,
-        {
-          headers: {
-            'Authorization': `Bearer ${AIRTABLE_API_KEY}`
-          }
-        }
-      )
-
-      if (!airtableResponse.ok) {
-        throw new Error(`Airtable API error: ${airtableResponse.status}`)
-      }
-
-      const airtableResult = await airtableResponse.json()
-      
-      if (airtableResult.records.length === 0) {
-        return NextResponse.json(
-          { error: 'Order not found' },
-          { status: 404 }
+  if (payment.outcome === 'rejected') {
+    switch (payment.code) {
+      case 'not_found':
+      case 'pending':
+        return json(
+          { error: 'Your payment is still being confirmed on the network.', code: 'payment_pending', retryable: true },
+          409
         )
-      }
-
-      const record = airtableResult.records[0]
-      return NextResponse.json({
-        success: true,
-        order: {
-          orderNumber: record.fields['Order Number'],
-          status: record.fields['Status'],
-          customerName: record.fields['Customer Name'],
-          email: record.fields['Email'],
-          shippingCost: record.fields['Shipping Cost'],
-          currency: record.fields['Currency'],
-          createdAt: record.fields['Created At'],
-          nftCount: record.fields['NFT Count']
-        }
-      })
-
-    } else {
-      return NextResponse.json({
-        success: false,
-        demo: true,
-        message: 'Demo mode - Airtable not configured'
-      })
+      case 'failed':
+        return json({ error: 'This payment transaction failed on-chain, so nothing was charged.', code: 'payment_failed' }, 422)
+      case 'wrong_recipient':
+        return json({ error: 'This transaction is not a shipping payment.', code: 'payment_invalid' }, 422)
+      case 'wrong_sender':
+        return json({ error: 'This payment was sent from a different wallet.', code: 'payment_invalid' }, 422)
     }
+  }
+  reviewReasons.push(...payment.reviewReasons)
 
+  // 3. Checks that flag an order for a person to review, but never block it.
+  const nfcIds = order.mintedNFTs.map(nft => nft.nfcId)
+  reviewReasons.push(...(await checkTokenOwnership(nfcIds, order.walletAddress)))
+  try {
+    const earlier = await findOrdersForNfcIds(nfcIds)
+    if (earlier.length > 0) reviewReasons.push(`NFC ID already on order ${earlier.join(', ')}`)
   } catch (error) {
-    console.error('❌ Error fetching order:', error)
-    
-    return NextResponse.json(
-      { 
-        error: 'Failed to fetch order',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
+    console.error('[orders] existing-order check failed:', error instanceof Error ? error.name : 'unknown')
+    reviewReasons.push('Could not check for an earlier order for these NFC IDs')
+  }
+
+  // 4. Save.
+  const orderNumber = newOrderNumber()
+  const status = reviewReasons.length > 0 ? 'Needs Review' : 'Payment Confirmed'
+  try {
+    const saved = await createOrder({
+      orderNumber,
+      order,
+      status,
+      shippingCostUSD: expectedUSD,
+      paidEth: payment.paidEth,
+      ethPriceUSD: payment.ethPriceUSD,
+      reviewReasons,
+      createdAt: new Date().toISOString(),
+    })
+    if (saved.usedLegacyColumns) {
+      console.warn('[orders] saved using original columns; add the payment columns to the Airtable table')
+    }
+  } catch (error) {
+    console.error('[orders] save failed:', error instanceof Error ? error.message : 'unknown')
+    return json(
+      { error: 'Your payment was confirmed but the order could not be saved. Please try again.', code: 'store_unavailable', retryable: true },
+      502
     )
   }
+
+  return json({ success: true, orderNumber }, 200)
 }

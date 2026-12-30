@@ -1,0 +1,183 @@
+// src/lib/server/airtableOrders.ts
+// Reads and writes shipping orders in Airtable. Server only.
+
+import type { OrderRequest } from './orderValidation'
+
+export class OrderStoreConfigError extends Error {
+  constructor() {
+    super('Order storage is not configured')
+    this.name = 'OrderStoreConfigError'
+  }
+}
+
+export class OrderStoreError extends Error {
+  constructor(public readonly status: number) {
+    super(`Order storage request failed (${status})`)
+    this.name = 'OrderStoreError'
+  }
+}
+
+interface AirtableConfig {
+  baseId: string
+  tableName: string
+  apiKey: string
+}
+
+function getConfig(): AirtableConfig {
+  const baseId = process.env.AIRTABLE_BASE_ID
+  const apiKey = process.env.AIRTABLE_API_KEY
+  if (!baseId || !apiKey) throw new OrderStoreConfigError()
+  return { baseId, apiKey, tableName: process.env.AIRTABLE_TABLE_NAME || 'Orders' }
+}
+
+export function isOrderStoreConfigured(): boolean {
+  return Boolean(process.env.AIRTABLE_BASE_ID && process.env.AIRTABLE_API_KEY)
+}
+
+function tableUrl(config: AirtableConfig): string {
+  return `https://api.airtable.com/v0/${encodeURIComponent(config.baseId)}/${encodeURIComponent(config.tableName)}`
+}
+
+/** Quotes a value for use inside an Airtable formula. */
+export function formulaString(value: string): string {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+}
+
+async function listRecords(config: AirtableConfig, formula: string, maxRecords: number) {
+  const url = `${tableUrl(config)}?maxRecords=${maxRecords}&filterByFormula=${encodeURIComponent(formula)}`
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${config.apiKey}` },
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new OrderStoreError(response.status)
+  const body = (await response.json()) as { records?: Array<{ fields: Record<string, unknown> }> }
+  return body.records ?? []
+}
+
+/**
+ * Order number already saved for this payment, if any. Makes saving idempotent
+ * so the client can safely retry after a failed save.
+ */
+export async function findOrderByTransaction(transactionHash: string): Promise<string | null> {
+  const config = getConfig()
+  const hash = formulaString(transactionHash)
+  const formulas = [
+    `OR(LOWER({Transaction Hash}&'')=${hash}, FIND(${hash}, LOWER({Special Instructions}&''))>0)`,
+    // Fallback for a table that has no "Transaction Hash" column yet.
+    `FIND(${hash}, LOWER({Special Instructions}&''))>0`,
+  ]
+
+  let lastError: unknown
+  for (const formula of formulas) {
+    try {
+      const records = await listRecords(config, formula, 1)
+      const orderNumber = records[0]?.fields['Order Number']
+      return typeof orderNumber === 'string' ? orderNumber : null
+    } catch (error) {
+      lastError = error
+      // 422 means the formula names a column the table does not have.
+      if (!(error instanceof OrderStoreError && error.status === 422)) throw error
+    }
+  }
+  throw lastError
+}
+
+/** Order numbers of existing orders that already list any of these NFC IDs. */
+export async function findOrdersForNfcIds(nfcIds: string[]): Promise<string[]> {
+  if (nfcIds.length === 0) return []
+  const config = getConfig()
+  const clauses = nfcIds.map(id => `FIND(${formulaString(id.toLowerCase())}, LOWER({NFC IDs}&''))>0`)
+  const records = await listRecords(config, `OR(${clauses.join(', ')})`, 5)
+  return records
+    .map(record => record.fields['Order Number'])
+    .filter((value): value is string => typeof value === 'string')
+}
+
+export interface OrderRecordInput {
+  orderNumber: string
+  order: OrderRequest
+  status: 'Payment Confirmed' | 'Needs Review'
+  shippingCostUSD: number
+  paidEth: string
+  ethPriceUSD: number | null
+  reviewReasons: string[]
+  createdAt: string
+}
+
+export function buildOrderFields(input: OrderRecordInput): {
+  full: Record<string, unknown>
+  legacy: Record<string, unknown>
+} {
+  const { order } = input
+  const s = order.shippingInfo
+  const country = s.country === 'OTHER' && s.countryName ? s.countryName : s.country
+  const fullAddress = [s.address1, s.address2, s.city, s.state, s.postalCode, country].filter(Boolean).join(', ')
+
+  // Columns the table has always had.
+  const base: Record<string, unknown> = {
+    'Order Number': input.orderNumber,
+    'Customer Name': `${s.firstName} ${s.lastName}`,
+    Email: s.email,
+    Phone: s.phone,
+    'Shipping Address': fullAddress,
+    NFTs: order.mintedNFTs.map(nft => `${nft.name} (NFC: ${nft.nfcId})`).join(', '),
+    'NFT Count': order.mintedNFTs.length,
+    'Created At': input.createdAt,
+    'NFC IDs': order.mintedNFTs.map(nft => nft.nfcId).join(', '),
+    'Token URIs': order.mintedNFTs.map(nft => nft.tokenUri).join(', '),
+  }
+
+  const full: Record<string, unknown> = {
+    ...base,
+    Status: input.status,
+    'Special Instructions': s.specialInstructions,
+    'Shipping Cost': input.shippingCostUSD,
+    Currency: 'USD',
+    'Transaction Hash': order.transactionHash,
+    'Wallet Address': order.walletAddress,
+    'Amount Paid ETH': Number(input.paidEth),
+    'Review Notes': input.reviewReasons.join('; '),
+  }
+  if (input.ethPriceUSD !== null) full['ETH Price USD'] = input.ethPriceUSD
+
+  // Same information squeezed into the original columns, for a table that has
+  // not had the payment columns added yet.
+  const paymentNote =
+    `[payment] tx=${order.transactionHash} wallet=${order.walletAddress} paid=${input.paidEth} ETH` +
+    ` expected=$${input.shippingCostUSD.toFixed(2)}`
+  const reviewNote = input.reviewReasons.length ? `REVIEW NEEDED: ${input.reviewReasons.join('; ')}` : ''
+  const legacy: Record<string, unknown> = {
+    ...base,
+    Status: 'Payment Confirmed',
+    'Special Instructions': [reviewNote, s.specialInstructions, paymentNote].filter(Boolean).join('\n'),
+  }
+
+  return { full, legacy }
+}
+
+/** Saves the order. Returns the Airtable record id. */
+export async function createOrder(input: OrderRecordInput): Promise<{ id: string; usedLegacyColumns: boolean }> {
+  const config = getConfig()
+  const { full, legacy } = buildOrderFields(input)
+
+  const post = (fields: Record<string, unknown>) =>
+    fetch(tableUrl(config), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields, typecast: true }),
+      cache: 'no-store',
+    })
+
+  let response = await post(full)
+  let usedLegacyColumns = false
+  if (response.status === 422) {
+    // Unknown column or select option: fall back to the original columns so a
+    // paid order is never lost to a schema mismatch.
+    response = await post(legacy)
+    usedLegacyColumns = true
+  }
+  if (!response.ok) throw new OrderStoreError(response.status)
+
+  const body = (await response.json()) as { id?: string }
+  return { id: body.id ?? '', usedLegacyColumns }
+}

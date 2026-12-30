@@ -189,74 +189,7 @@ const SearchSection = ({ connected }: { connected: boolean }) => {
   )
 }
 
-/* --------------------- debug panel (simplified) --------------------- */
-const DebugPanel = ({
-  kaijus,
-  loading,
-  error,
-  connected,
-}: {
-  kaijus: KaijuNFT[]
-  loading: boolean
-  error: string | null
-  connected: boolean
-}) => {
-  const [show, setShow] = useState(false)
-
-  if (!show)
-    return (
-      <button
-        onClick={() => setShow(true)}
-        className="fixed bottom-4 right-4 bg-gray-800 text-white p-3 rounded-full shadow-lg hover:bg-gray-700 transition-colors z-50"
-        title="Show Debug Info"
-      >
-        <Database className="w-5 h-5" />
-      </button>
-    )
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 100 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="fixed bottom-4 right-4 bg-gray-800 text-white p-4 rounded-xl shadow-2xl max-w-md z-50"
-    >
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="font-bold text-sm">🐛 Debug Panel</h3>
-        <button onClick={() => setShow(false)} className="text-gray-400 hover:text-white">
-          ✕
-        </button>
-      </div>
-
-      <div className="space-y-2 text-xs">
-        <div className="flex items-center gap-2">
-          {connected ? <CheckCircle className="w-4 h-4 text-green-400" /> : <AlertTriangle className="w-4 h-4 text-yellow-400" />}
-          <span>Wallet: {connected ? 'Connected' : 'Not Connected'}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          {loading ? (
-            <div className="w-4 h-4 border border-blue-400 border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <CheckCircle className="w-4 h-4 text-green-400" />
-          )}
-          <span>Loading: {loading ? 'Yes' : 'No'}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          {error ? <AlertTriangle className="w-4 h-4 text-red-400" /> : <CheckCircle className="w-4 h-4 text-green-400" />}
-          <span>Error: {error ? 'Yes' : 'None'}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Database className="w-4 h-4 text-blue-400" />
-          <span>NFTs Found: {kaijus.length}</span>
-        </div>
-        {error && <div className="mt-2 p-2 bg-red-900/50 rounded text-red-200 text-xs">{error}</div>}
-      </div>
-    </motion.div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* ------------------  manual Kaiju-fetching hook  ------------------ */
-/* ------------------------------------------------------------------ */
+/* --------------------- manual fetch hook --------------------- */
 function useManualKaijuFetch() {
   const [kaijus, setKaijus] = useState<KaijuNFT[]>([])
   const [loading, setLoading] = useState(false)
@@ -465,7 +398,6 @@ export default function MyKaijuPage() {
           </div>
         </section>
 
-        <DebugPanel kaijus={kaijus} loading={loading} error={error} connected={connected} />
       </main>
     </>
   )
