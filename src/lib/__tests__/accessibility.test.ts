@@ -173,13 +173,15 @@ describe('controls', () => {
     const dialogs = components.filter(file => /\srole="dialog"/.test(file.text))
     expect(dialogs.map(file => file.path).sort()).toEqual([
       'src/components/blog/Gallery.tsx',
+      'src/components/checkout/TopUpDialog.tsx',
       'src/components/pages/BatchDetailPageClient.tsx',
       'src/components/shared/MintSuccessModal.tsx',
     ])
     for (const file of dialogs) {
       expect(file.text, file.path).toContain('aria-modal="true"')
       expect(file.text, file.path).toMatch(/aria-label(ledby)?=/)
-      expect(file.text, file.path).toMatch(/useDialog<HTMLDivElement>\(isOpen, onClose\)/)
+      // The top-up window is only on the page while it is open.
+      expect(file.text, file.path).toMatch(/useDialog<HTMLDivElement>\((isOpen|true), onClose\)/)
     }
   })
 

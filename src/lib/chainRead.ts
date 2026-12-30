@@ -148,6 +148,43 @@ function isShapedReceipt(value: unknown): value is ReceiptLike {
   )
 }
 
+export interface WalletFunds {
+  balanceWei: bigint
+  gasPriceWei: bigint
+}
+
+const isWeiString = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9]\d{0,77})$/.test(value)
+const quantity = (value: unknown): bigint => {
+  if (typeof value !== 'string' || !/^0x[0-9a-f]{1,64}$/i.test(value)) throw new Error('Unexpected answer')
+  return BigInt(value)
+}
+
+/**
+ * The ETH a wallet holds and the current gas price, to work out whether it can
+ * cover a mint or a shipping payment. Throws ChainUnavailableError when neither
+ * source answers: the caller then says nothing about the balance.
+ */
+export async function readFunds(address: string): Promise<WalletFunds> {
+  return firstAnswer(
+    async () => {
+      const body = (await askSite({ type: 'funds', address })) as Record<string, unknown> | null
+      if (!body || !isWeiString(body.balanceWei) || !isWeiString(body.gasPriceWei) || body.gasPriceWei === '0') {
+        throw new Error('Unexpected answer')
+      }
+      return { balanceWei: BigInt(body.balanceWei), gasPriceWei: BigInt(body.gasPriceWei) }
+    },
+    async () => {
+      const [balance, gasPrice] = await Promise.all([
+        askProvider('eth_getBalance', [address, 'latest']),
+        askProvider('eth_gasPrice', []),
+      ])
+      const funds = { balanceWei: quantity(balance), gasPriceWei: quantity(gasPrice) }
+      if (funds.gasPriceWei <= BigInt(0)) throw new Error('Unexpected answer')
+      return funds
+    }
+  )
+}
+
 export interface ChainStats {
   mintPriceWei: bigint | null
   totalSupply: number | null

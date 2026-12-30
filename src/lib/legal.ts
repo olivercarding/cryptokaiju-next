@@ -46,9 +46,15 @@ export const DATA_RECIPIENTS: DataRecipient[] = [
   },
   {
     name: 'thirdweb',
-    purpose: 'Connects your wallet and sends your transactions to Ethereum.',
+    purpose: 'Connects your wallet, sends your transactions to Ethereum, and runs the window for adding funds to your wallet.',
     receives:
-      'Your wallet address, IP address and the transactions you ask to make. If you sign in to a wallet with email, phone or a social account in the connection window, thirdweb handles those details.',
+      'Your wallet address, IP address and the transactions you ask to make. If you sign in to a wallet with email, phone, a passkey or a social account in the connection window, thirdweb handles those details and holds the wallet made for that sign-in.',
+  },
+  {
+    name: 'Card payment providers (Coinbase, Stripe or Transak)',
+    purpose: 'Sell you ETH by card if you choose "Add funds" and pay by card. You pick the provider in that window.',
+    receives:
+      'The card and identity details you give them, in their own window, and the wallet address the ETH is sent to. We never see or store those details.',
   },
   {
     name: 'Ethereum network providers',
@@ -78,7 +84,7 @@ export const DATA_RECIPIENTS: DataRecipient[] = [
   {
     name: 'CoinGecko',
     purpose: 'Gives the ETH price used to work out delivery costs.',
-    receives: 'Your IP address when the delivery page asks for the price.',
+    receives: 'Your IP address when the delivery page, or the mint panel once you have picked a destination, asks for the price.',
   },
   {
     name: 'YouTube, Vimeo and X (Twitter)',
@@ -117,6 +123,11 @@ export const BROWSER_STORAGE: BrowserStorageItem[] = [
     name: 'Order in progress',
     purpose: 'Remembers a Kaiju you have minted or paid delivery for, so the order is not lost if you close the page.',
     kept: 'Until the order is complete',
+  },
+  {
+    name: 'Delivery destination',
+    purpose: 'Remembers the country you picked before minting, so the delivery page starts with it.',
+    kept: 'Until you clear your browser data',
   },
   {
     name: 'Wallet connection',
