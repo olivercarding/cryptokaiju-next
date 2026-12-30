@@ -6,6 +6,8 @@ import HeroSection from '@/components/home/HeroSection'
 import HowItWorksSection from '@/components/home/HowItWorksSection'
 import MysteriesSection from '@/components/home/MysteriesSection'
 import CTASection from '@/components/home/CTASection'
+import { useMintPrice } from '@/lib/hooks/useMintPrice'
+import { useTotalSupply } from '@/lib/hooks/useTotalSupply'
 
 export default function HomePageClient() {
   
@@ -16,11 +18,6 @@ export default function HomePageClient() {
     { type: 'Plush', essence: 'Fire breathing' },
     { type: 'Vinyl', essence: 'Eternal rebirth' },
   ]
-
-  const heroStats = {
-    boxesLeft: 427,
-    ultraRareChance: '5%'
-  }
 
   // Updated with MP4 fallbacks for Safari compatibility
   const howItWorksSteps = [
@@ -93,12 +90,16 @@ export default function HomePageClient() {
     }
   ]
 
-  const ctaStats = {
-    priceLabel: "Price per Box",
-    price: "Dynamic", // This will be fetched from contract
-    countLabel: "Mystery Boxes Left",
-    count: 427
-  }
+  // Figures come from the contracts. One that could not be read is left out
+  // (the price says so, because it decides whether minting is possible).
+  const { priceInWei, priceFormatted, isLoading: isLoadingPrice } = useMintPrice()
+  const { totalSupply } = useTotalSupply()
+  const ctaStats = [
+    ...(isLoadingPrice
+      ? []
+      : [{ label: 'Price per Box', value: priceInWei > BigInt(0) ? priceFormatted : 'Unavailable' }]),
+    ...(totalSupply !== null ? [{ label: 'Kaiju Minted', value: totalSupply.toLocaleString() }] : []),
+  ]
 
   // Event handlers
   const handleMint = (quantity: number) => {
@@ -132,7 +133,6 @@ export default function HomePageClient() {
         <section id="hero">
           <HeroSection 
             mysteryDesigns={mysteryDesigns}
-            stats={heroStats}
             onMint={handleMint}
             onViewPossibilities={handleViewPossibilities}
           />

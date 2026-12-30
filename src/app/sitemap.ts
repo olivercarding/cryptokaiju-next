@@ -2,6 +2,14 @@
 import { MetadataRoute } from 'next'
 import KaijuBatchService from '@/lib/services/KaijuBatchService'
 import { getBlogPosts } from '@/lib/contentful'
+import { unstable_cache } from 'next/cache'
+import { listKaijuTokenIds } from '@/lib/server/kaijuTokens'
+
+// The list is kept for an hour. Only a complete list is stored, and an
+// earlier one keeps being used if a refresh fails.
+const listTokenIdsCached = unstable_cache(() => listKaijuTokenIds(fetch, 'managed'), ['kaiju-token-ids-v1'], {
+  revalidate: 3600,
+})
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://cryptokaiju.io'
@@ -91,23 +99,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('❌ Error generating blog pages for sitemap:', error)
   }
 
-  // Individual Kaiju pages - FIRST 1000 TOKEN IDs
+  // Individual Kaiju pages: exactly the tokens that exist on-chain (burned
+  // and never-minted IDs are left out). If the chain cannot be read and no
+  // earlier list is held, token pages are omitted rather than guessed.
   let kaijuPages: MetadataRoute.Sitemap = []
-  
+
   try {
-    // Include the first 1000 token IDs
-    const tokenIds = Array.from({length: 1000}, (_, i) => i + 1) // First 1000 tokens
-    
+    const tokenIds = await listTokenIdsCached()
     kaijuPages = tokenIds.map(tokenId => ({
       url: withTrailingSlash(`${baseUrl}/kaiju/${tokenId}`),
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.4,
     }))
-    
-    console.log(`📄 Generated sitemap with ${kaijuPages.length} kaiju pages`)
   } catch (error) {
-    console.error('❌ Error generating kaiju pages for sitemap:', error)
+    console.error('Sitemap: could not list Kaiju tokens, leaving token pages out:', error)
   }
 
   // Combine all pages

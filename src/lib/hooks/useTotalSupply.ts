@@ -4,17 +4,21 @@ import { getContract, readContract } from "thirdweb"
 import { ethereum } from "thirdweb/chains"
 import { thirdwebClient, KAIJU_NFT_ADDRESS, ERC721_ABI } from '@/lib/thirdweb'
 
+/**
+ * The number of Kaiju minted, read from the contract. `totalSupply` is null
+ * until the first successful read and stays null if the chain cannot be
+ * reached: callers show nothing rather than an estimate.
+ */
 export function useTotalSupply() {
-  const [totalSupply, setTotalSupply] = useState<number>(0)
+  const [totalSupply, setTotalSupply] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let cancelled = false
+
     const fetchTotalSupply = async () => {
       try {
-        setIsLoading(true)
-        setError(null)
-
         const contract = getContract({
           client: thirdwebClient,
           chain: ethereum,
@@ -28,15 +32,16 @@ export function useTotalSupply() {
           params: []
         })
 
-        // Convert BigInt to number
+        if (cancelled) return
         setTotalSupply(Number(supply))
+        setError(null)
       } catch (err) {
+        if (cancelled) return
         console.error('Error fetching total supply:', err)
+        // Keep the last count read from the contract, if there was one.
         setError('Failed to fetch minted count')
-        // Fallback to a reasonable estimate if the call fails
-        setTotalSupply(2847)
       } finally {
-        setIsLoading(false)
+        if (!cancelled) setIsLoading(false)
       }
     }
 
@@ -44,7 +49,10 @@ export function useTotalSupply() {
 
     // Refresh every 30 seconds
     const interval = setInterval(fetchTotalSupply, 30000)
-    return () => clearInterval(interval)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
   }, [])
 
   return { totalSupply, isLoading, error }

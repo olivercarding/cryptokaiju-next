@@ -7,12 +7,8 @@ interface CTASectionProps {
   title?: string
   subtitle?: string
   buttonText?: string
-  stats?: {
-    priceLabel: string
-    price: string
-    countLabel: string
-    count: string | number
-  }
+  /** Figures to show above the button. Pass only values that were read live. */
+  stats?: Array<{ label: string; value: string }>
   onAction?: () => void
   variant?: 'mystery' | 'standard'
 }
@@ -21,12 +17,7 @@ export default function CTASection({
   title = "Ready to Discover Your Kaiju?",
   subtitle = "Every mystery box is a surprise. Will you uncover a rare vinyl figure or a cuddly plush companion?",
   buttonText = "Open Mystery Box",
-  stats = {
-    priceLabel: "Price per Box",
-    price: "0.055 ETH",
-    countLabel: "Mystery Boxes Left",
-    count: 427
-  },
+  stats = [],
   onAction,
   variant = 'mystery'
 }: CTASectionProps) {
@@ -56,18 +47,18 @@ export default function CTASection({
           {subtitle}
         </p>
         
-        <div className="bg-white/10 backdrop-blur-sm p-8 rounded-2xl mb-10">
-          <div className="flex justify-center gap-12 md:gap-24">
-            <div className="text-center">
-              <p className="text-white/80 text-sm mb-1">{stats.priceLabel}</p>
-              <p className="text-2xl font-bold">{stats.price}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-white/80 text-sm mb-1">{stats.countLabel}</p>
-              <p className="text-2xl font-bold">{stats.count}</p>
+        {stats.length > 0 && (
+          <div className="bg-white/10 backdrop-blur-sm p-8 rounded-2xl mb-10">
+            <div className="flex justify-center gap-12 md:gap-24">
+              {stats.map(stat => (
+                <div key={stat.label} className="text-center">
+                  <p className="text-white/80 text-sm mb-1">{stat.label}</p>
+                  <p className="text-2xl font-bold">{stat.value}</p>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        )}
         
         <motion.button
           whileHover={{ scale: 1.05 }}
