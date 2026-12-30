@@ -12,13 +12,14 @@ import path from 'node:path'
 
 const KB = 1024
 const BUDGETS_KB = {
-  // Pages about the visitor's wallet: they carry the wallet interface.
-  '/my-kaiju/page': 640,
-  '/success/page': 640,
-  // The home page carries the mint transaction code.
-  '/page': 350,
+  // Pages about the visitor's wallet: they carry the wallet interface, which
+  // is about 430 KB by itself in the wallet library's current release.
+  '/my-kaiju/page': 700,
+  '/success/page': 700,
 }
-// Every other page: reading and browsing.
+// Every other page: reading and browsing. That includes the home page: it
+// sends the mint transaction directly, and the wallet library's payment
+// window (about 400 KB) loads only when someone opens "Add funds".
 const DEFAULT_BUDGET_KB = 300
 
 const dir = path.join(process.cwd(), '.next')

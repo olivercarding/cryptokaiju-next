@@ -67,6 +67,7 @@ export function faqSections(minted: string | null): FaqSection[] {
           question: "Do I Need an Ethereum Address for CryptoKaiju?",
           answer: [
             `<p>To mint a Kaiju you will need an Ethereum wallet capable of storing a Non Fungible Token (NFT).</p>`,
+            `<p>If you do not have one, the connect window can make one for you when you sign in with an email address, Google, Apple or a passkey.</p>`,
           ].join(''),
         },
       ],
@@ -187,7 +188,8 @@ export function faqSections(minted: string | null): FaqSection[] {
         {
           question: "What Payment Methods are Accepted on the Site?",
           answer: [
-            `<p>We allow cross chain transactions and also support purchasing with credit/debit cards.</p>`,
+            `<p>Minting and delivery are paid in ETH on Ethereum, from your own wallet.</p>`,
+            `<p>If your wallet does not hold enough ETH, press &ldquo;Add funds&rdquo; when you mint. You can buy ETH with a credit or debit card through a payment provider (Coinbase, Stripe or Transak), or pay with crypto you hold on another network. A card provider may ask you to confirm who you are the first time you buy.</p>`,
           ].join(''),
         },
         {

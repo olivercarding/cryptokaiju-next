@@ -144,7 +144,7 @@ export default function TermsPage() {
                 <section>
                   <h2 className="text-2xl font-bold text-kaiju-navy mb-4">4. Payment and Pricing</h2>
                   <p className="text-gray-700 leading-relaxed mb-4">
-                    Minting and delivery are paid for in Ethereum (ETH) from your own wallet, plus network gas fees. We do not take card payments on this site; if your wallet offers a way to buy ETH with a card, that purchase is with the wallet provider, not with us. Prices are subject to change without notice. All sales are final unless the product is defective or undelivered.
+                    Minting and delivery are paid for in Ethereum (ETH) from your own wallet, plus network gas fees. We do not take card payments ourselves. If you use &ldquo;Add funds&rdquo; to buy ETH with a card, that purchase is between you and the payment provider you pick in that window, under its own terms, and the ETH goes to your own wallet. Prices are subject to change without notice. All sales are final unless the product is defective or undelivered.
                   </p>
                   
                   <h3 className="text-xl font-semibold text-kaiju-navy mb-3">4.1 Refund Policy</h3>

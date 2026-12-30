@@ -107,18 +107,19 @@ describe('the wallet service is optional for loading the site', () => {
     vi.unstubAllEnvs()
   })
 
-  it('only the wallet button, minting and the shipping payment use the wallet service', () => {
+  it('only the wallet button, minting, the shipping payment and adding funds use the wallet service', () => {
     const users = source
       .filter(file => importsOf(file.text).includes('@/lib/thirdweb'))
       .map(file => file.path)
       .sort()
     expect(users).toEqual([
       'src/app/success/page.tsx',
+      'src/components/checkout/TopUpDialog.tsx',
       'src/components/home/HeroSection.tsx',
       'src/components/shared/SharedConnectButton.tsx',
     ])
     // Each of them copes with it being absent.
-    for (const user of users) expect(read(user), user).toMatch(/!thirdwebClient|!client\b/)
+    for (const user of users) expect(read(user), user).toMatch(/!thirdwebClient|!client\b|thirdwebClient \? \(/)
   })
 
   it('nothing reads the blockchain through the wallet library', () => {
@@ -130,10 +131,15 @@ describe('the wallet service is optional for loading the site', () => {
   })
 
   it('wallet apps are told the right site address', () => {
-    const button = read('src/components/shared/SharedConnectButton.tsx')
-    expect(button).toMatch(/url: 'https:\/\/cryptokaiju\.io'/)
-    expect(button).not.toMatch(/cryptokaiju\.com/)
-    expect(button).toMatch(/logoUrl: 'https:\/\/cryptokaiju\.io\//)
+    // One description of the site, used by the connect window and the top-up window.
+    const wallets = read('src/lib/wallets.ts')
+    expect(wallets).toMatch(/url: 'https:\/\/cryptokaiju\.io'/)
+    expect(wallets).not.toMatch(/cryptokaiju\.com/)
+    expect(wallets).toMatch(/logoUrl: 'https:\/\/cryptokaiju\.io\//)
+    for (const user of ['src/components/shared/SharedConnectButton.tsx', 'src/components/checkout/TopUpDialog.tsx']) {
+      expect(read(user), user).toMatch(/appMetadata: APP_METADATA/)
+      expect(read(user), user).not.toMatch(/cryptokaiju\.com/)
+    }
   })
 })
 
