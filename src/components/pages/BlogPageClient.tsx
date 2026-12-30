@@ -7,6 +7,7 @@ import Link from 'next/link'
 import Header from '@/components/layout/Header'
 import BlogCard from '@/components/blog/BlogCard'
 import type { BlogPost } from '@/lib/contentful'
+import { loopForever } from '@/lib/motion'
 
 interface BlogPageClientProps {
   posts: BlogPost[]
@@ -21,7 +22,7 @@ export default function BlogPageClient({ posts, tags }: BlogPageClientProps) {
     <>
       <Header />
       
-      <main className="text-kaiju-navy overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* Dark Hero Section */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
           {/* Animated background elements */}
@@ -32,7 +33,7 @@ export default function BlogPageClient({ posts, tags }: BlogPageClientProps) {
                 scale: [1, 1.2, 1],
                 opacity: [0.3, 0.6, 0.3]
               }}
-              transition={{ duration: 8, repeat: Infinity }}
+              transition={{ duration: 8, repeat: loopForever() }}
             />
             <motion.div 
               className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
@@ -40,7 +41,7 @@ export default function BlogPageClient({ posts, tags }: BlogPageClientProps) {
                 scale: [1.2, 1, 1.2],
                 opacity: [0.4, 0.2, 0.4]
               }}
-              transition={{ duration: 10, repeat: Infinity, delay: 2 }}
+              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
             />
           </div>
 
@@ -60,7 +61,7 @@ export default function BlogPageClient({ posts, tags }: BlogPageClientProps) {
               }}
               transition={{
                 duration: Math.random() * 3 + 2,
-                repeat: Infinity,
+                repeat: loopForever(),
                 delay: Math.random() * 2,
               }}
             />
@@ -75,7 +76,7 @@ export default function BlogPageClient({ posts, tags }: BlogPageClientProps) {
             >
               <Link 
                 href="/"
-                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink transition-colors font-mono"
+                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink-light transition-colors font-mono"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back to Home
@@ -89,7 +90,7 @@ export default function BlogPageClient({ posts, tags }: BlogPageClientProps) {
               className="text-center"
             >
               <div className="flex items-center justify-center gap-3 mb-6">
-                <BookOpen className="w-8 h-8 text-kaiju-pink" />
+                <BookOpen className="w-8 h-8 text-kaiju-pink-light" />
                 <h1 className="text-4xl md:text-5xl font-black text-white">
                   CryptoKaiju Blog
                 </h1>

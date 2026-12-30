@@ -1,89 +1,80 @@
 // src/components/shared/PolaroidCard.tsx
 'use client'
 
-// This component is used to display a polaroid‑style card with an image or video
+// A polaroid-style card holding a short looping animation.
+//
+// The video is not part of the page's first load: until the card scrolls into
+// view only its poster frame (a small image) is fetched. It then plays muted,
+// with a button to pause it. Visitors who asked for reduced motion get the
+// poster and the same button to start it themselves.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, useInView } from 'framer-motion'
-import Image from 'next/image'
+import { Pause, Play } from 'lucide-react'
 import { useVideoFormat } from '@/lib/hooks/useVideoFormat'
+import { prefersReducedMotion } from '@/lib/motion'
+
+export interface StepVideo {
+  /** MP4 (H.264): plays everywhere. */
+  mp4: string
+  /** WebM with a transparent background, for browsers that can show it. */
+  webm?: string
+  /** A still frame, shown until the video has loaded. */
+  poster: string
+}
 
 interface VideoPolaroidCardProps {
   step: number
   title: string
   description: string
-  mediaSrc: string
-  mediaType?: 'image' | 'video'
+  video: StepVideo
   backgroundColor: string
   rotation?: string
-  size?: 'small' | 'medium' | 'large'
-  mp4Fallback?: string // Optional mp4 fallback path
+  /** Milliseconds to wait, once in view, before starting. */
+  startDelay?: number
 }
 
 export default function VideoPolaroidCard({
   step,
   title,
   description,
-  mediaSrc,
-  mediaType = 'video',
+  video,
   backgroundColor,
   rotation = '0deg',
-  size = 'medium',
-  mp4Fallback
+  startDelay = 0,
 }: VideoPolaroidCardProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef(null)
   const isInView = useInView(containerRef, { once: true })
-  const { getVideoSources, isSafari } = useVideoFormat()
-
-  const sizeConfig = {
-    small: {
-      container: 'w-[280px] sm:w-[300px]',
-      videoHeight: 'h-72',
-      textPadding: 'p-4',
-      textSize: 'text-lg',
-      descSize: 'text-sm'
-    },
-    medium: {
-      container: 'w-[320px] sm:w-[340px]',
-      videoHeight: 'h-80',
-      textPadding: 'p-5',
-      textSize: 'text-xl',
-      descSize: 'text-sm'
-    },
-    large: {
-      container: 'w-[360px] sm:w-[380px]',
-      videoHeight: 'h-96',
-      textPadding: 'p-6',
-      textSize: 'text-2xl',
-      descSize: 'text-base'
-    }
-  }
-
-  const config = sizeConfig[size]
-
-  // Get video sources based on browser compatibility
-  const videoSources = mediaType === 'video' ? getVideoSources(mediaSrc, mp4Fallback) : null
+  const { isSafari } = useVideoFormat()
+  // Sources are attached on the client only, when the video is wanted.
+  const [wanted, setWanted] = useState(false)
+  const [playing, setPlaying] = useState(false)
 
   useEffect(() => {
-    if (isInView && mediaType === 'video') {
-      const delayMap: { [key: number]: number } = {
-        1: 0,
-        2: 3000,
-        3: 4000
-      }
+    if (!isInView || prefersReducedMotion()) return
+    const timeout = setTimeout(() => setWanted(true), startDelay)
+    return () => clearTimeout(timeout)
+  }, [isInView, startDelay])
 
-      const delay = delayMap[step] ?? 0
+  useEffect(() => {
+    if (!wanted) return
+    const element = videoRef.current
+    if (!element) return
+    element.load()
+    element.play().catch(() => setPlaying(false))
+  }, [wanted])
 
-      const timeout = setTimeout(() => {
-        videoRef.current?.play().catch(e => {
-          console.warn('Video autoplay failed:', e)
-        })
-      }, delay)
-
-      return () => clearTimeout(timeout)
+  const toggle = () => {
+    const element = videoRef.current
+    if (!wanted) {
+      setWanted(true)
+      return
     }
-  }, [isInView, step, mediaType])
+    if (!element) return
+    if (element.paused) element.play().catch(() => setPlaying(false))
+    else element.pause()
+  }
 
   return (
     <motion.div
@@ -91,54 +82,52 @@ export default function VideoPolaroidCard({
       style={{ rotate: rotation }}
       whileHover={{ y: -4, rotate: '0deg' }}
       transition={{ duration: 0.3 }}
-      className={`relative ${config.container} bg-kaiju-white border-[3px] border-kaiju-light-gray rounded-[18px] pt-6 pb-6 px-4 shadow-xl hover:shadow-2xl transition-shadow duration-300`}
+      className="relative w-[320px] sm:w-[340px] bg-kaiju-white border-[3px] border-kaiju-light-gray rounded-[18px] pt-6 pb-6 px-4 shadow-xl hover:shadow-2xl transition-shadow duration-300"
     >
-      <span className="absolute -top-4 -left-4 w-12 h-12 flex items-center justify-center rounded-full bg-kaiju-white border-[3px] border-kaiju-light-gray text-lg font-bold z-10 shadow-lg">
+      <span
+        aria-hidden="true"
+        className="absolute -top-4 -left-4 w-12 h-12 flex items-center justify-center rounded-full bg-kaiju-white border-[3px] border-kaiju-light-gray text-lg font-bold z-10 shadow-lg"
+      >
         {step}
       </span>
 
-      <div
-        className={`${config.videoHeight} w-full mb-4 rounded-[12px] overflow-hidden ${backgroundColor} relative`}
-      >
-        {mediaType === 'video' && videoSources ? (
-          <video
-            ref={videoRef}
-            loop
-            muted
-            playsInline
-            preload="auto"
-            className="w-full h-full object-cover"
-            onError={(e) => {
-              console.warn('Video failed to load, sources:', videoSources)
-            }}
-          >
-            {/* Put WebM first so Chrome and other modern browsers select it, Safari will skip to MP4 */}
-            {!isSafari && <source src={videoSources.webm} type="video/webm" />}
-            <source src={videoSources.mp4} type="video/mp4" />
-            Your browser does not support the video tag.
-          </video>
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <Image
-              src={mediaSrc}
-              alt={title}
-              width={280}
-              height={280}
-              className="object-contain max-w-full max-h-full"
-            />
-          </div>
-        )}
+      <div className={`h-80 w-full mb-4 rounded-[12px] overflow-hidden ${backgroundColor} relative`}>
+        <video
+          ref={videoRef}
+          loop
+          muted
+          playsInline
+          preload="none"
+          poster={video.poster}
+          aria-hidden="true"
+          tabIndex={-1}
+          className="w-full h-full object-cover"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+        >
+          {/* WebM first so browsers that can show its transparent background pick it; Safari gets the MP4. */}
+          {wanted && video.webm && !isSafari && <source src={video.webm} type="video/webm" />}
+          {wanted && <source src={video.mp4} type="video/mp4" />}
+        </video>
 
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/20 to-transparent h-16 rounded-b-[12px]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/20 to-transparent h-16 rounded-b-[12px]" />
+
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={`${playing ? 'Pause' : 'Play'} animation: ${title}`}
+          className="absolute bottom-2 right-2 w-11 h-11 flex items-center justify-center rounded-full bg-kaiju-navy/80 text-white hover:bg-kaiju-navy focus-visible:bg-kaiju-navy transition-colors"
+        >
+          {playing ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+        </button>
       </div>
 
-      <div className={`text-center ${config.textPadding}`}>
-        <h3 className={`${config.textSize} font-extrabold mb-2 uppercase tracking-tight text-kaiju-navy leading-tight`}>
+      <div className="text-center p-5">
+        <h3 className="text-xl font-extrabold mb-2 uppercase tracking-tight text-kaiju-navy leading-tight">
+          <span className="sr-only">Step {step}: </span>
           {title}
         </h3>
-        <p className={`${config.descSize} text-kaiju-navy/70 leading-relaxed`}>
-          {description}
-        </p>
+        <p className="text-sm text-kaiju-navy/70 leading-relaxed">{description}</p>
       </div>
     </motion.div>
   )

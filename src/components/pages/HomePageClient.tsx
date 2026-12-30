@@ -8,6 +8,7 @@ import MysteriesSection from '@/components/home/MysteriesSection'
 import CTASection from '@/components/home/CTASection'
 import { useMintPrice } from '@/lib/hooks/useMintPrice'
 import { useTotalSupply } from '@/lib/hooks/useTotalSupply'
+import { scrollBehavior } from '@/lib/motion'
 
 export default function HomePageClient() {
   
@@ -19,31 +20,38 @@ export default function HomePageClient() {
     { type: 'Vinyl', essence: 'Eternal rebirth' },
   ]
 
-  // Updated with MP4 fallbacks for Safari compatibility
+  // Each step's animation: a transparent WebM where the browser can show
+  // one, an MP4 otherwise, and a still frame shown until the video loads.
   const howItWorksSteps = [
     {
       title: "Connect Wallet",
       description: "Link your wallet to participate in the mystery box mint.",
-      mediaSrc: "/videos/Comp 1_8.webm",
-      mediaType: "video" as const,
+      video: {
+        webm: "/videos/how-connect.webm",
+        mp4: "/videos/how-connect.mp4",
+        poster: "/videos/how-connect-poster.webp",
+      },
       backgroundColor: "bg-kaiju-light-pink",
-      mp4Fallback: "/videos/Comp1Safari2.mp4" // Add mp4 version for Safari
     },
     {
       title: "Open Mystery Box",
       description: "Mint your box to reveal which of the 4 Kaiju you've found.",
-      mediaSrc: "/videos/comp2.webm",
-      mediaType: "video" as const,
+      video: {
+        webm: "/videos/how-open.webm",
+        mp4: "/videos/how-open.mp4",
+        poster: "/videos/how-open-poster.webp",
+      },
       backgroundColor: "bg-kaiju-purple-light/20",
-      mp4Fallback: "/videos/boxmovie2safari.mp4" // Add mp4 version for Safari
     },
     {
       title: "Enter Shipping Info",
-      description: "Complete your order with shipping details and receive your NFC-chipped collectible!", 
-      mediaSrc: "/videos/Comp 1_9.mp4", // This is already mp4
-      mediaType: "video" as const,
-      backgroundColor: "bg-kaiju-navy/10"
-    }
+      description: "Complete your order with shipping details and receive your NFC-chipped collectible!",
+      video: {
+        mp4: "/videos/how-ship.mp4",
+        poster: "/videos/how-ship-poster.jpg",
+      },
+      backgroundColor: "bg-kaiju-navy/10",
+    },
   ]
 
   // 🎯 PHYSICAL COLLECTIBLES SHOWCASE - UPDATED with essence and custom URLs
@@ -112,7 +120,7 @@ export default function HomePageClient() {
     // Navigate to mysteries section
     const element = document.querySelector('#mysteries')
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth' })
+      element.scrollIntoView({ behavior: scrollBehavior() })
     }
   }
 
@@ -121,7 +129,7 @@ export default function HomePageClient() {
     // Navigate to hero section for minting
     const element = document.querySelector('#hero')
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth' })
+      element.scrollIntoView({ behavior: scrollBehavior() })
     }
   }
 
@@ -129,7 +137,7 @@ export default function HomePageClient() {
     <>
       <Header />
       
-      <main className="text-kaiju-navy overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         <section id="hero">
           <HeroSection 
             mysteryDesigns={mysteryDesigns}

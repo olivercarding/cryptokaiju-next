@@ -1,13 +1,14 @@
 // src/components/pages/KaijudexPageClient.tsx - RESTORED ORIGINAL DESIGN WITH CONTENTFUL INTEGRATION
 'use client'
 
-import { useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { motion, useInView } from 'framer-motion'
 import { Search, Database, Filter, Sparkles, Zap, Eye, Package, Star, Award } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
 import Header from '@/components/layout/Header'
 import { type LocalKaijuBatch } from '@/lib/contentful'
+import { loopForever } from '@/lib/motion'
 
 interface KaijudexPageClientProps {
   initialBatches: LocalKaijuBatch[]
@@ -22,6 +23,11 @@ interface KaijudexPageClientProps {
 // RESTORED: Enhanced polaroid card with original sophisticated design
 const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index: number }) => {
   const [isHovered, setIsHovered] = useState(false)
+  // The card turns over to its NFT while the pointer is on it, while its link
+  // has keyboard focus, or when its button is pressed (which also works on touch screens).
+  const [isPinned, setIsPinned] = useState(false)
+  const [backWanted, setBackWanted] = useState(false)
+  const [nftImageFailed, setNftImageFailed] = useState(false)
   const [imageError, setImageError] = useState(false)
 
   const rarityColors = {
@@ -31,6 +37,7 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
     'Legendary': 'text-yellow-600 bg-yellow-50 border-yellow-200'
   }
 
+  const CARD_IMAGE_SIZES = '(max-width: 640px) 90vw, 320px'
   const rotations = ['-2deg', '1deg', '-1deg', '2deg', '-1.5deg', '1.5deg']
   const rotation = rotations[index % rotations.length]
 
@@ -43,6 +50,18 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
     : batch.images.nft
   const hasNftImages = !!nftImage
   const firstNftImage = nftImage
+  const isFlipped = hasNftImages && (isHovered || isPinned)
+  useEffect(() => {
+    if (isFlipped) setBackWanted(true)
+  }, [isFlipped])
+  const toggleFlip = () => {
+    if (isFlipped) {
+      setIsPinned(false)
+      setIsHovered(false)
+    } else {
+      setIsPinned(true)
+    }
+  }
 
   // Get status and availability info from Contentful data
   const status = batch.availability === 'Mintable' ? 'Available' : 'Secondary Only'
@@ -67,7 +86,11 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
       className="group relative w-full max-w-[320px] mx-auto"
       style={{ rotate: rotation }}
     >
-      <Link href={`/kaijudex/${batch.slug}`}>
+      <Link
+        href={`/kaijudex/${batch.slug}`}
+        onFocus={() => setIsHovered(true)}
+        onBlur={() => setIsHovered(false)}
+      >
         {/* Polaroid-style card */}
         <div className="bg-white rounded-xl p-4 shadow-2xl border-4 border-gray-100 hover:shadow-3xl transition-all duration-500">
           
@@ -81,7 +104,7 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
             {/* Featured badge */}
             {batch.featured && (
               <div className="bg-kaiju-pink text-white px-2 py-1 rounded-full text-xs font-bold shadow-lg flex items-center gap-1">
-                <Star className="w-3 h-3" />
+                <Star className="w-3 h-3" aria-hidden="true" />
                 FEATURED
               </div>
             )}
@@ -98,8 +121,8 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
           <div className="absolute -top-2 -left-2 z-10">
             <div className={`px-2 py-1 rounded-full text-xs font-bold shadow-lg ${
               isAvailable 
-                ? 'bg-green-500 text-white' 
-                : 'bg-gray-400 text-white'
+                ? 'bg-green-700 text-white' 
+                : 'bg-gray-600 text-white'
             }`}>
               {status}
             </div>
@@ -111,8 +134,9 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
             {/* Physical product image (front) */}
             <motion.div
               className="absolute inset-0"
+              aria-hidden={isFlipped}
               style={{
-                transform: isHovered && firstNftImage ? 'rotateY(180deg)' : 'rotateY(0deg)',
+                transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
                 backfaceVisibility: 'hidden'
               }}
               transition={{ duration: 0.6, ease: "easeInOut" }}
@@ -121,67 +145,54 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
                 src={primaryImage}
                 alt={`${batch.name} Physical Collectible`}
                 fill
+                sizes={CARD_IMAGE_SIZES}
                 className="object-contain p-4"
                 onError={() => setImageError(true)}
               />
               
               {/* Physical product label */}
               <div className="absolute bottom-2 left-2 bg-kaiju-navy/80 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
-                <Package className="w-3 h-3" />
+                <Package className="w-3 h-3" aria-hidden="true" />
                 {batch.type} Collectible
               </div>
 
               {/* Price tag if available */}
               {formattedPrice && (
-                <div className="absolute top-2 left-2 bg-green-500/90 text-white text-xs px-2 py-1 rounded font-bold">
+                <div className="absolute top-2 left-2 bg-green-700 text-white text-xs px-2 py-1 rounded font-bold">
                   {formattedPrice}
                 </div>
               )}
             </motion.div>
 
-            {/* NFT images (back) */}
+            {/* NFT image (back). It is not downloaded until the card is first turned over. */}
             {firstNftImage && (
               <motion.div
                 className="absolute inset-0"
+                aria-hidden={!isFlipped}
                 style={{
-                  transform: isHovered ? 'rotateY(0deg)' : 'rotateY(-180deg)',
+                  transform: isFlipped ? 'rotateY(0deg)' : 'rotateY(-180deg)',
                   backfaceVisibility: 'hidden'
                 }}
                 transition={{ duration: 0.6, ease: "easeInOut" }}
               >
-                <div className="w-full h-full flex items-center justify-center p-6 bg-gradient-to-br from-kaiju-navy/10 via-kaiju-purple-light/10 to-kaiju-pink/10">
-                  <motion.img
-                    src={firstNftImage}
-                    alt={`${batch.name} NFT`}
-                    className="max-w-full max-h-full object-contain drop-shadow-2xl"
-                    animate={{
-                      scale: isHovered ? 1.05 : 1
-                    }}
-                    transition={{ duration: 0.3 }}
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement
-                      target.src = '/images/placeholder-kaiju.png'
-                    }}
-                  />
+                <div className="relative w-full h-full bg-gradient-to-br from-kaiju-navy/10 via-kaiju-purple-light/10 to-kaiju-pink/10">
+                  {backWanted && (
+                    <Image
+                      src={nftImageFailed ? '/images/placeholder-kaiju.png' : firstNftImage}
+                      alt={`${batch.name} NFT`}
+                      fill
+                      sizes={CARD_IMAGE_SIZES}
+                      className="object-contain p-6 drop-shadow-2xl"
+                      onError={() => setNftImageFailed(true)}
+                    />
+                  )}
                 </div>
                 
                 {/* NFT label */}
-                <div className="absolute bottom-2 left-2 bg-kaiju-pink/90 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
-                  <Database className="w-3 h-3" />
+                <div className="absolute bottom-2 left-2 bg-kaiju-navy/80 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+                  <Database className="w-3 h-3" aria-hidden="true" />
                   Digital NFT
                 </div>
-              </motion.div>
-            )}
-
-            {/* Hover instruction - only show if NFT images exist */}
-            {hasNftImages && (
-              <motion.div
-                className="absolute top-2 right-2 bg-black/70 backdrop-blur-sm text-white text-xs px-2 py-1 rounded"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: isHovered ? 0 : 1 }}
-                transition={{ duration: 0.3 }}
-              >
-                Hover to flip
               </motion.div>
             )}
 
@@ -198,10 +209,10 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
             <div className="flex items-center justify-center gap-2 mb-2 text-xs">
               <span className="text-kaiju-pink font-mono font-bold">#{batch.id}</span>
               {batch.colors.length > 0 && (
-                <span className="text-kaiju-navy/60">{batch.colors.slice(0, 2).join(', ')}</span>
+                <span className="text-kaiju-navy/70">{batch.colors.slice(0, 2).join(', ')}</span>
               )}
               {batch.estimatedSupply && (
-                <span className="text-kaiju-navy/60">~{batch.estimatedSupply}</span>
+                <span className="text-kaiju-navy/70">~{batch.estimatedSupply}</span>
               )}
             </div>
             
@@ -235,13 +246,25 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
             )}
 
             {/* Bottom stats */}
-            <div className="flex justify-between text-xs text-kaiju-navy/60 mt-3 pt-2 border-t border-gray-200">
+            <div className="flex justify-between text-xs text-kaiju-navy/70 mt-3 pt-2 border-t border-gray-200">
               <span>{batch.discoveredDate}</span>
               <span>{batch.availability}</span>
             </div>
           </div>
         </div>
       </Link>
+
+      {/* Turns the card over. Outside the link, because a button cannot sit inside one. */}
+      {hasNftImages && (
+        <button
+          type="button"
+          onClick={toggleFlip}
+          className="absolute top-7 right-7 z-10 min-h-8 bg-black/70 backdrop-blur-sm text-white text-xs font-semibold px-3 rounded hover:bg-black focus-visible:bg-black transition-colors"
+        >
+          {isFlipped ? 'Show collectible' : 'Show NFT'}
+          <span className="sr-only">: {batch.name}</span>
+        </button>
+      )}
     </motion.div>
   )
 }
@@ -395,7 +418,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
     <>
       <Header />
       
-      <main className="text-kaiju-navy overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* RESTORED: Hero Section with original particle effects */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
           {/* RESTORED: Animated background elements */}
@@ -406,7 +429,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
                 scale: [1, 1.2, 1],
                 opacity: [0.3, 0.6, 0.3]
               }}
-              transition={{ duration: 8, repeat: Infinity }}
+              transition={{ duration: 8, repeat: loopForever() }}
             />
             <motion.div 
               className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
@@ -414,7 +437,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
                 scale: [1.2, 1, 1.2],
                 opacity: [0.4, 0.2, 0.4]
               }}
-              transition={{ duration: 10, repeat: Infinity, delay: 2 }}
+              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
             />
           </div>
 
@@ -434,7 +457,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
               }}
               transition={{
                 duration: Math.random() * 3 + 2,
-                repeat: Infinity,
+                repeat: loopForever(),
                 delay: Math.random() * 2,
               }}
             />
@@ -448,7 +471,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
               className="mb-8"
             >
               <div className="flex items-center justify-center gap-3 mb-6">
-                <Database className="w-8 h-8 text-kaiju-pink" />
+                <Database className="w-8 h-8 text-kaiju-pink-light" />
                 <h1 className="text-4xl md:text-5xl lg:text-6xl font-black text-white">
                   Everything you ever wanted to know about CryptoKaiju..
                 </h1>
@@ -479,7 +502,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
                   className="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20"
                 >
                   <div className="flex items-center justify-center gap-2 mb-2">
-                    <stat.icon className="w-5 h-5 text-kaiju-pink" />
+                    <stat.icon className="w-5 h-5 text-kaiju-pink-light" />
                   </div>
                   <div className={`text-2xl font-black ${stat.color} mb-1`}>{stat.value}</div>
                   <div className="text-white/80 text-sm font-medium">{stat.label}</div>
@@ -516,7 +539,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
               </Link>
               <Link
                 href="/#hero"
-                className="bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold px-6 py-3 rounded-xl hover:shadow-lg transition-all flex items-center gap-2"
+                className="bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold px-6 py-3 rounded-xl hover:shadow-lg transition-all flex items-center gap-2"
               >
                 <Package className="w-5 h-5" />
                 Mint Mystery Box
@@ -564,7 +587,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
                 </p>
                 <button
                   onClick={handleClearFilters}
-                  className="bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold px-6 py-3 rounded-xl hover:shadow-lg transition-all"
+                  className="bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold px-6 py-3 rounded-xl hover:shadow-lg transition-all"
                 >
                   Clear All Filters
                 </button>
@@ -585,7 +608,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
                 </p>
                 <Link
                   href="/#hero"
-                  className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
+                  className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
                 >
                   <Sparkles className="w-5 h-5" />
                   Open Mystery Box

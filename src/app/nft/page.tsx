@@ -11,6 +11,7 @@ import { useBlockchainNFTSearch } from '@/lib/hooks/useBlockchainCryptoKaiju'
 import type { KaijuNFT, OpenSeaAsset } from '@/lib/services/BlockchainCryptoKaijuService'
 import { ErrorType } from '@/lib/utils/errorHandling'
 import { ipfsProxyPath } from '@/lib/ipfsUrl'
+import { loopForever } from '@/lib/motion'
 
 // Simple batch name to slug conversion (same as in details page)
 const batchNameToSlug = (batchName: string): string => {
@@ -119,6 +120,7 @@ const KaijuImage = ({
         src={currentSrc}
         alt={nft?.ipfsData?.name || `Kaiju #${nft?.tokenId}`}
         fill
+        sizes="(min-width: 1024px) 480px, 100vw"
         className="object-contain p-6"
         onError={handleImageError}
         priority
@@ -196,6 +198,8 @@ const NFTDisplayCard = ({
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onShare}
+                type="button"
+                aria-label="Share this Kaiju"
                 className="w-10 h-10 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-full flex items-center justify-center text-gray-600 hover:text-kaiju-pink transition-colors shadow-lg"
               >
                 <Share2 className="w-4 h-4" />
@@ -300,7 +304,7 @@ const NFTDisplayCard = ({
             {/* View Details Button - Main CTA */}
             <Link
               href={`/kaiju/${nft?.tokenId}`}
-              className="flex-1 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold py-3 px-4 rounded-xl transition-colors text-center flex items-center justify-center gap-2 hover:shadow-lg"
+              className="flex-1 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold py-3 px-4 rounded-xl transition-colors text-center flex items-center justify-center gap-2 hover:shadow-lg"
             >
               <Eye className="w-4 h-4" />
               View Full Details
@@ -366,21 +370,26 @@ const SearchForm = ({ onSearch, isLoading }: { onSearch: (query: string) => void
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="relative">
+          <label htmlFor="kaiju-lookup" className="sr-only">Token ID or NFC ID</label>
           <input
+            id="kaiju-lookup"
+            name="q"
             type="text"
+            autoComplete="off"
+            spellCheck={false}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Enter Token ID (e.g., 1600) or NFC ID (e.g., 042C0A8A9F6580)"
             className="w-full bg-gray-50 border-2 border-gray-200 rounded-xl px-4 py-4 pr-12 focus:border-kaiju-pink focus:outline-none font-medium text-lg"
             disabled={isLoading}
           />
-          <Search className="absolute right-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+          <Search aria-hidden="true" className="absolute right-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
         </div>
         
         <button
           type="submit"
           disabled={!query.trim() || isLoading}
-          className="w-full bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold py-4 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold py-4 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {isLoading ? (
             <>
@@ -441,7 +450,7 @@ export default function NFTLookupPage() {
     <>
       <Header />
       
-      <main className="text-kaiju-navy overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* Dark Hero Section */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
           {/* Animated background elements */}
@@ -452,7 +461,7 @@ export default function NFTLookupPage() {
                 scale: [1, 1.2, 1],
                 opacity: [0.3, 0.6, 0.3]
               }}
-              transition={{ duration: 8, repeat: Infinity }}
+              transition={{ duration: 8, repeat: loopForever() }}
             />
             <motion.div 
               className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
@@ -460,7 +469,7 @@ export default function NFTLookupPage() {
                 scale: [1.2, 1, 1.2],
                 opacity: [0.4, 0.2, 0.4]
               }}
-              transition={{ duration: 10, repeat: Infinity, delay: 2 }}
+              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
             />
           </div>
 
@@ -480,7 +489,7 @@ export default function NFTLookupPage() {
               }}
               transition={{
                 duration: Math.random() * 3 + 2,
-                repeat: Infinity,
+                repeat: loopForever(),
                 delay: Math.random() * 2,
               }}
             />
@@ -495,7 +504,7 @@ export default function NFTLookupPage() {
             >
               <Link 
                 href="/kaijudex"
-                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink transition-colors font-mono"
+                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink-light transition-colors font-mono"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back to Kaijudex
@@ -509,7 +518,7 @@ export default function NFTLookupPage() {
               className="text-center mb-12"
             >
               <div className="flex items-center justify-center gap-3 mb-4">
-                <Zap className="w-8 h-8 text-kaiju-pink" />
+                <Zap className="w-8 h-8 text-kaiju-pink-light" />
                 <h1 className="text-4xl md:text-5xl font-black text-white">
                   NFT Lookup
                 </h1>
@@ -534,17 +543,21 @@ export default function NFTLookupPage() {
                   animate={{ opacity: 1, y: 0 }}
                   className="bg-white rounded-xl p-4 shadow-lg border border-gray-200 max-w-2xl mx-auto"
                 >
-                  <div className="flex gap-3">
+                  <form className="flex gap-3" onSubmit={(e) => { e.preventDefault(); handleSearch(searchQuery) }}>
+                    <label htmlFor="kaiju-lookup-again" className="sr-only">Token ID or NFC ID</label>
                     <input
+                      id="kaiju-lookup-again"
+                      name="q"
                       type="text"
+                      autoComplete="off"
+                      spellCheck={false}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyPress={(e) => e.key === 'Enter' && handleSearch(searchQuery)}
                       placeholder="Enter Token ID or NFC ID"
                       className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 focus:border-kaiju-pink focus:outline-none"
                     />
                     <button
-                      onClick={() => handleSearch(searchQuery)}
+                      type="submit"
                       disabled={isLoading}
                       className="bg-kaiju-pink hover:bg-kaiju-red text-white font-bold px-6 py-2 rounded-lg transition-colors disabled:opacity-50 flex items-center gap-2"
                     >
@@ -555,7 +568,7 @@ export default function NFTLookupPage() {
                       )}
                       Search
                     </button>
-                  </div>
+                  </form>
                 </motion.div>
 
                 {/* Results */}

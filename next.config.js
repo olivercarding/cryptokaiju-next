@@ -130,7 +130,7 @@ const nextConfig = {
   },
   
   // ENHANCED: Improved webpack configuration with better error handling
-  webpack: (config, { isServer, dev }) => {
+  webpack: (config, { isServer }) => {
     // Handle Node.js modules that don't work in the browser
     if (!isServer) {
       config.resolve.fallback = {
@@ -163,24 +163,6 @@ const nextConfig = {
       /Do not know how to serialize a BigInt/, // ADDED: Ignore BigInt warnings if they persist
     ]
     
-    // Add optimization for production builds
-    if (!dev) {
-      config.optimization = {
-        ...config.optimization,
-        splitChunks: {
-          ...config.optimization.splitChunks,
-          cacheGroups: {
-            ...config.optimization.splitChunks.cacheGroups,
-            vendor: {
-              test: /[\\/]node_modules[\\/]/,
-              name: 'vendors',
-              chunks: 'all',
-            },
-          },
-        },
-      }
-    }
-    
     return config
   },
   
@@ -208,12 +190,12 @@ const nextConfig = {
     return [
       {
         source: '/shop/:path*',
-        destination: '/kaijudex',
+        destination: '/kaijudex/',
         permanent: true,
       },
       {
         source: '/my-account/:path*',
-        destination: '/my-kaiju',
+        destination: '/my-kaiju/',
         permanent: true,
       },
     ]

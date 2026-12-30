@@ -6,6 +6,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Twitter, Instagram, MessageCircle, Send, ExternalLink, Heart } from 'lucide-react'
 import { useConsent } from '@/components/consent/ConsentProvider'
+import { loopForever } from '@/lib/motion'
 
 // Social media links configuration
 const socialLinks = [
@@ -136,7 +137,7 @@ export default function Footer() {
           {/* Navigation Sections */}
           {footerSections.map((section, sectionIndex) => (
             <div key={section.title} className="space-y-6">
-              <motion.h3
+              <motion.h2
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: sectionIndex * 0.1 }}
@@ -144,7 +145,7 @@ export default function Footer() {
                 className="text-lg font-bold text-white"
               >
                 {section.title}
-              </motion.h3>
+              </motion.h2>
               
               <motion.ul
                 initial={{ opacity: 0, y: 20 }}
@@ -160,7 +161,7 @@ export default function Footer() {
                         href={link.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-white/70 hover:text-kaiju-pink transition-colors duration-300 flex items-center gap-2 group"
+                        className="text-white/70 hover:text-kaiju-pink-light transition-colors duration-300 flex items-center gap-2 group"
                         whileHover={{ x: 4 }}
                         transition={{ duration: 0.2 }}
                       >
@@ -168,9 +169,9 @@ export default function Footer() {
                         <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </motion.a>
                     ) : (
-                      <Link href={link.href}>
+                      <Link href={link.href} prefetch={link.href.startsWith('/my-kaiju') ? false : undefined}>
                         <motion.span
-                          className="text-white/70 hover:text-kaiju-pink transition-colors duration-300 cursor-pointer inline-block"
+                          className="text-white/70 hover:text-kaiju-pink-light transition-colors duration-300 cursor-pointer inline-block"
                           whileHover={{ x: 4 }}
                           transition={{ duration: 0.2 }}
                         >
@@ -235,18 +236,18 @@ export default function Footer() {
                 }}
                 transition={{ 
                   duration: 2,
-                  repeat: Infinity,
+                  repeat: loopForever(),
                   ease: "easeInOut"
                 }}
               >
-                <Heart className="w-4 h-4 text-kaiju-pink fill-current" />
+                <Heart className="w-4 h-4 text-kaiju-pink-light fill-current" />
               </motion.div>
               <span>by </span>
               <a 
                 href="https://olivercarding.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-white/60 hover:text-kaiju-pink transition-colors underline underline-offset-2"
+                className="text-white/60 hover:text-kaiju-pink-light transition-colors underline underline-offset-2"
               >
                 Oliver Carding
               </a>
@@ -258,7 +259,7 @@ export default function Footer() {
                 href="https://etherscan.io/address/0x102c527714ab7e652630cac7a30abb482b041fd0"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-kaiju-pink transition-colors flex items-center gap-1"
+                className="hover:text-kaiju-pink-light transition-colors flex items-center gap-1"
               >
                 <span>Etherscan</span>
                 <ExternalLink className="w-3 h-3" />
@@ -267,7 +268,7 @@ export default function Footer() {
                 href="https://opensea.io/collection/cryptokaiju"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-kaiju-pink transition-colors flex items-center gap-1"
+                className="hover:text-kaiju-pink-light transition-colors flex items-center gap-1"
               >
                 <span>OpenSea</span>
                 <ExternalLink className="w-3 h-3" />

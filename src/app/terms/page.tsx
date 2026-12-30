@@ -6,13 +6,14 @@ import { ArrowLeft, FileText, Scale, Shield } from 'lucide-react'
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
 import { TERMS_UPDATED, formatLegalDate } from '@/lib/legal'
+import { loopForever } from '@/lib/motion'
 
 export default function TermsPage() {
   return (
     <>
       <Header />
       
-      <main className="text-kaiju-navy overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* Dark Hero Section */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
           {/* Animated background elements */}
@@ -23,7 +24,7 @@ export default function TermsPage() {
                 scale: [1, 1.2, 1],
                 opacity: [0.3, 0.6, 0.3]
               }}
-              transition={{ duration: 8, repeat: Infinity }}
+              transition={{ duration: 8, repeat: loopForever() }}
             />
           </div>
           
@@ -36,7 +37,7 @@ export default function TermsPage() {
             >
               <Link 
                 href="/"
-                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink transition-colors font-mono"
+                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink-light transition-colors font-mono"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back to Home
@@ -50,7 +51,7 @@ export default function TermsPage() {
               className="text-center"
             >
               <div className="flex items-center justify-center gap-3 mb-6">
-                <Scale className="w-8 h-8 text-kaiju-pink" />
+                <Scale className="w-8 h-8 text-kaiju-pink-light" />
                 <h1 className="text-4xl md:text-5xl font-black text-white">
                   Terms & Conditions
                 </h1>

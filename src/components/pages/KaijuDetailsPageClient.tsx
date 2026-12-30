@@ -11,6 +11,7 @@ import { useBlockchainKaiju } from '@/lib/hooks/useBlockchainCryptoKaiju'
 import type { KaijuNFT } from '@/lib/services/BlockchainCryptoKaijuService'
 import { ipfsProxyPath } from '@/lib/ipfsUrl'
 import { ErrorType } from '@/lib/utils/errorHandling'
+import { loopForever } from '@/lib/motion'
 
 interface KaijuDetailsPageClientProps {
   tokenId: string
@@ -46,7 +47,7 @@ const TraitCard = ({ traitType, value, rarity }: {
     whileHover={{ scale: 1.05 }}
     className="bg-white rounded-xl p-4 border-2 border-gray-100 hover:border-kaiju-pink/50 transition-all duration-300 shadow-lg"
   >
-    <div className="text-kaiju-navy/60 text-sm font-mono uppercase tracking-wide mb-1">
+    <div className="text-kaiju-navy/70 text-sm font-mono uppercase tracking-wide mb-1">
       {traitType}
     </div>
     <div className="text-kaiju-navy font-bold text-lg capitalize mb-1">
@@ -210,10 +211,10 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
           <div className="text-center">
             <motion.div
               animate={{ rotate: 360 }}
-              transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+              transition={{ duration: 2, repeat: loopForever(), ease: "linear" }}
               className="w-16 h-16 border-4 border-kaiju-pink border-t-transparent rounded-full mx-auto mb-4"
             />
-            <div className="text-kaiju-pink font-mono text-lg">LOADING KAIJU DATA...</div>
+            <div className="text-kaiju-pink-light font-mono text-lg">LOADING KAIJU DATA...</div>
             <div className="text-white/60 font-mono text-sm mt-2">Accessing blockchain records...</div>
           </div>
         </div>
@@ -262,7 +263,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
   return (
     <>
       <Header />
-      <main className="text-kaiju-navy overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* HERO SECTION - DARK WITH KAIJU INFO */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
           {/* Animated background elements */}
@@ -273,7 +274,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                 scale: [1, 1.2, 1],
                 opacity: [0.3, 0.6, 0.3]
               }}
-              transition={{ duration: 8, repeat: Infinity }}
+              transition={{ duration: 8, repeat: loopForever() }}
             />
             <motion.div 
               className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
@@ -281,7 +282,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                 scale: [1.2, 1, 1.2],
                 opacity: [0.4, 0.2, 0.4]
               }}
-              transition={{ duration: 10, repeat: Infinity, delay: 2 }}
+              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
             />
           </div>
 
@@ -301,7 +302,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
               }}
               transition={{
                 duration: Math.random() * 3 + 2,
-                repeat: Infinity,
+                repeat: loopForever(),
                 delay: Math.random() * 2,
               }}
             />
@@ -316,7 +317,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
             >
               <Link 
                 href="/kaijudex"
-                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink transition-colors font-mono"
+                className="inline-flex items-center gap-2 text-white hover:text-kaiju-pink-light transition-colors font-mono"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back to Kaijudex
@@ -336,6 +337,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                     src={currentSrc}
                     alt={kaiju.ipfsData?.name || `Kaiju #${kaiju.tokenId}`}
                     fill
+                    sizes="(min-width: 1024px) 50vw, 100vw"
                     className="object-contain p-6"
                     onError={handleImageError}
                     priority
@@ -390,7 +392,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
               <div className="lg:col-span-2 space-y-6">
                 <div>
                   <div className="flex items-center gap-4 mb-4 flex-wrap">
-                    <span className="text-kaiju-pink font-mono text-lg">#{kaiju.tokenId}</span>
+                    <span className="text-kaiju-pink-light font-mono text-lg">#{kaiju.tokenId}</span>
                     {kaiju.nfcId && (
                       <span className="text-white/60 font-mono text-sm bg-white/10 px-2 py-1 rounded">NFC: {kaiju.nfcId}</span>
                     )}
@@ -405,7 +407,7 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                   <h1 className="text-5xl font-black text-white mb-2">
                   {kaiju.ipfsData?.name || openSeaData?.name || `Kaiju #${kaiju.tokenId}`}
                   </h1>
-                  <p className="text-xl text-kaiju-pink font-mono">
+                  <p className="text-xl text-kaiju-pink-light font-mono">
                     Ethereum NFT • Blockchain Collectible
                   </p>
                 </div>
@@ -524,10 +526,10 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
                   {/* Description: the token's own; nothing is shown when it has none. */}
                   {(kaiju.ipfsData?.description || openSeaData?.description) && (
                     <div className="bg-white rounded-2xl p-8 shadow-xl border-2 border-gray-100">
-                      <h3 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-2">
+                      <h2 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-2">
                         <Package className="w-6 h-6 text-kaiju-pink" />
                         Description
-                      </h3>
+                      </h2>
                       <p className="text-kaiju-navy/80 leading-relaxed text-lg">
                         {kaiju.ipfsData?.description || openSeaData?.description}
                       </p>
@@ -536,29 +538,29 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
 
                   {/* Metadata */}
                   <div className="bg-white rounded-2xl p-8 shadow-xl border-2 border-gray-100">
-                    <h3 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-2">
+                    <h2 className="text-2xl font-bold text-kaiju-navy mb-6 flex items-center gap-2">
                       <Database className="w-6 h-6 text-kaiju-pink" />
                       Blockchain Data
-                    </h3>
+                    </h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-4">
                         <div className="flex justify-between p-3 bg-gray-50 rounded-lg">
-                          <span className="text-kaiju-navy/60 font-medium">Contract:</span>
+                          <span className="text-kaiju-navy/70 font-medium">Contract:</span>
                           <span className="text-kaiju-navy font-mono">0x102c...1fd0</span>
                         </div>
                         <div className="flex justify-between p-3 bg-gray-50 rounded-lg">
-                          <span className="text-kaiju-navy/60 font-medium">Token Standard:</span>
+                          <span className="text-kaiju-navy/70 font-medium">Token Standard:</span>
                           <span className="text-kaiju-navy font-mono">ERC-721</span>
                         </div>
                       </div>
                       <div className="space-y-4">
                         <div className="flex justify-between p-3 bg-gray-50 rounded-lg">
-                          <span className="text-kaiju-navy/60 font-medium">Blockchain:</span>
+                          <span className="text-kaiju-navy/70 font-medium">Blockchain:</span>
                           <span className="text-kaiju-navy">Ethereum</span>
                         </div>
                         {kaiju.tokenURI && (
                           <div className="flex justify-between p-3 bg-gray-50 rounded-lg">
-                            <span className="text-kaiju-navy/60 font-medium">Metadata:</span>
+                            <span className="text-kaiju-navy/70 font-medium">Metadata:</span>
                             <a 
                               href={kaiju.tokenURI}
                               target="_blank"
@@ -616,14 +618,14 @@ export default function KaijuDetailsPageClient({ tokenId, initialKaiju = null }:
               className="text-center mt-16"
             >
               <div className="bg-white rounded-2xl p-8 shadow-xl border-2 border-gray-100 max-w-2xl mx-auto">
-                <h3 className="text-2xl font-bold text-kaiju-navy mb-4">Discover More Kaiju</h3>
+                <h2 className="text-2xl font-bold text-kaiju-navy mb-4">Discover More Kaiju</h2>
                 <p className="text-kaiju-navy/70 mb-6">
                   Explore the complete CryptoKaiju collection and find your next collectible.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4 justify-center">
                   <Link
                     href="/kaijudex"
-                    className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
+                    className="inline-flex items-center gap-3 bg-gradient-to-r from-kaiju-pink-deep to-kaiju-red text-white font-bold text-lg px-8 py-4 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
                   >
                     <Database className="w-5 h-5" />
                     Browse Collection

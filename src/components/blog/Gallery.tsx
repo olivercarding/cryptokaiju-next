@@ -3,6 +3,7 @@
 
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useDialog } from '@/lib/hooks/useDialog'
 import { ChevronLeft, ChevronRight, X, ZoomIn } from 'lucide-react'
 import Image from 'next/image'
 import type { ImageGallery, Asset } from '@/lib/contentful'
@@ -12,6 +13,20 @@ interface GalleryProps {
   gallery: ImageGallery
   className?: string
 }
+
+// A picture tile that opens the viewer: operable by keyboard and announced as a button.
+const enlargeProps = (index: number, open: () => void) => ({
+  role: 'button' as const,
+  tabIndex: 0,
+  'aria-label': `Enlarge image ${index + 1}`,
+  onClick: open,
+  onKeyDown: (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      open()
+    }
+  },
+})
 
 interface LightboxProps {
   images: Array<{ url: string; title: string }>
@@ -23,6 +38,7 @@ interface LightboxProps {
 }
 
 function Lightbox({ images, currentIndex, isOpen, onClose, onNext, onPrev }: LightboxProps) {
+  const dialogRef = useDialog<HTMLDivElement>(isOpen, onClose)
   if (!isOpen) return null
 
   return (
@@ -31,31 +47,42 @@ function Lightbox({ images, currentIndex, isOpen, onClose, onNext, onPrev }: Lig
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Image viewer"
+        tabIndex={-1}
         className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4"
         onClick={onClose}
       >
         {/* Close button */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-white hover:text-kaiju-pink transition-colors"
+          aria-label="Close image viewer"
+          className="absolute top-4 right-4 z-10 p-2 text-white hover:text-kaiju-pink-light transition-colors"
         >
-          <X className="w-8 h-8" />
+          <X className="w-8 h-8" aria-hidden="true" />
         </button>
 
         {/* Navigation buttons */}
         {images.length > 1 && (
           <>
             <button
+              type="button"
+              aria-label="Previous image"
               onClick={(e) => { e.stopPropagation(); onPrev(); }}
-              className="absolute left-4 text-white hover:text-kaiju-pink transition-colors"
+              className="absolute left-4 z-10 p-2 text-white hover:text-kaiju-pink-light transition-colors"
             >
-              <ChevronLeft className="w-8 h-8" />
+              <ChevronLeft className="w-8 h-8" aria-hidden="true" />
             </button>
             <button
+              type="button"
+              aria-label="Next image"
               onClick={(e) => { e.stopPropagation(); onNext(); }}
-              className="absolute right-4 text-white hover:text-kaiju-pink transition-colors"
+              className="absolute right-4 z-10 p-2 text-white hover:text-kaiju-pink-light transition-colors"
             >
-              <ChevronRight className="w-8 h-8" />
+              <ChevronRight className="w-8 h-8" aria-hidden="true" />
             </button>
           </>
         )}
@@ -147,13 +174,14 @@ export default function Gallery({ gallery, className = '' }: GalleryProps) {
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: index * 0.1 }}
                 className="group relative cursor-pointer"
-                onClick={() => openLightbox(index)}
+                {...enlargeProps(index, () => openLightbox(index))}
               >
                 <div className="relative aspect-square overflow-hidden rounded-xl">
                   <Image
                     src={image.url}
                     alt={image.title}
                     fill
+                    sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
                     className="object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
@@ -180,12 +208,13 @@ export default function Gallery({ gallery, className = '' }: GalleryProps) {
                   <div
                     key={index}
                     className="w-full flex-shrink-0 relative aspect-video cursor-pointer"
-                    onClick={() => openLightbox(index)}
+                    {...enlargeProps(index, () => openLightbox(index))}
                   >
                     <Image
                       src={image.url}
                       alt={image.title}
                       fill
+                      sizes="(min-width: 896px) 848px, 100vw"
                       className="object-cover"
                     />
                   </div>
@@ -197,16 +226,20 @@ export default function Gallery({ gallery, className = '' }: GalleryProps) {
             {galleryImages.length > 1 && (
               <>
                 <button
+                  type="button"
+                  aria-label="Previous image"
                   onClick={prevImage}
                   className="absolute left-2 top-1/2 transform -translate-y-1/2 bg-black/50 text-white p-2 rounded-full hover:bg-black/70 transition-colors"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-5 h-5" aria-hidden="true" />
                 </button>
                 <button
+                  type="button"
+                  aria-label="Next image"
                   onClick={nextImage}
                   className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-black/50 text-white p-2 rounded-full hover:bg-black/70 transition-colors"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight className="w-5 h-5" aria-hidden="true" />
                 </button>
 
                 {/* Dots indicator */}
@@ -244,7 +277,7 @@ export default function Gallery({ gallery, className = '' }: GalleryProps) {
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: index * 0.1 }}
                 className="group relative cursor-pointer break-inside-avoid mb-4"
-                onClick={() => openLightbox(index)}
+                {...enlargeProps(index, () => openLightbox(index))}
               >
                 <div className="relative overflow-hidden rounded-xl">
                   <Image
@@ -279,13 +312,14 @@ export default function Gallery({ gallery, className = '' }: GalleryProps) {
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: index * 0.1 }}
                 className="group relative cursor-pointer"
-                onClick={() => openLightbox(index)}
+                {...enlargeProps(index, () => openLightbox(index))}
               >
                 <div className="relative aspect-square overflow-hidden rounded-xl">
                   <Image
                     src={image.url}
                     alt={image.title}
                     fill
+                    sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
                     className="object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
