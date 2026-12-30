@@ -3,6 +3,7 @@ import { Metadata } from 'next'
 import { Suspense } from 'react'
 import BlogPageClient from '@/components/pages/BlogPageClient'
 import { getBlogPosts, isValidBlogPost } from '@/lib/contentful'
+import { blogSchema, createJsonLd } from '@/lib/structured-data'
 
 // SEO metadata for the blog listing page
 export const metadata: Metadata = {
@@ -86,8 +87,11 @@ export default async function BlogPage() {
   )
 
   return (
-    <Suspense fallback={<BlogLoading />}>
-      <BlogPageClient posts={posts} tags={tags} />
-    </Suspense>
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={createJsonLd(blogSchema)} />
+      <Suspense fallback={<BlogLoading />}>
+        <BlogPageClient posts={posts} tags={tags} />
+      </Suspense>
+    </>
   )
 }

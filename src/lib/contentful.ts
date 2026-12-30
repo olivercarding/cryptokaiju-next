@@ -401,38 +401,49 @@ export function extractRichTextOrString(field: any): string | Document {
 /*  Type guards                                                       */
 /* ------------------------------------------------------------------ */
 
-export function isValidBlogPost(entry: any): entry is BlogPost {
-  const isValid = (
-    entry &&
-    typeof entry === 'object' &&
-    entry.fields &&
-    entry.fields.title &&
-    entry.fields.slug &&
-    entry.fields.excerpt &&
-    entry.fields.author &&
-    entry.fields.publishDate &&
-    // Only validate content structure if content exists (it's optional)
-    (!entry.fields.content || (
-      entry.fields.content.nodeType === 'document' &&
-      Array.isArray(entry.fields.content.content)
-    ))
-  )
-  
-  // Debug logging for invalid posts
-  if (!isValid && process.env.NODE_ENV === 'development') {
-    console.log('Invalid blog post:', {
-      hasEntry: !!entry,
-      hasFields: !!entry?.fields,
-      hasTitle: !!entry?.fields?.title,
-      hasSlug: !!entry?.fields?.slug,
-      hasExcerpt: !!entry?.fields?.excerpt,
-      hasAuthor: !!entry?.fields?.author,
-      hasPublishDate: !!entry?.fields?.publishDate,
-      entry: entry
-    })
+/** Why a blog entry cannot be shown, as a list of field names; empty when it can. */
+export function blogPostProblems(entry: any): string[] {
+  const fields = entry && typeof entry === 'object' ? entry.fields : undefined
+  if (!fields) return ['fields']
+
+  const problems: string[] = []
+  if (!fields.title) problems.push('title')
+  if (!fields.slug) problems.push('slug')
+  if (!fields.publishDate || Number.isNaN(new Date(fields.publishDate).getTime())) problems.push('publishDate')
+  // Content is optional, but if present it must be a rich text document.
+  if (fields.content && !(fields.content.nodeType === 'document' && Array.isArray(fields.content.content))) {
+    problems.push('content')
   }
-  
-  return isValid
+  return problems
+}
+
+/**
+ * A post needs a title, a slug and a publish date. Excerpt and author are
+ * optional: a post without them is still shown.
+ */
+export function isValidBlogPost(entry: any): entry is BlogPost {
+  return blogPostProblems(entry).length === 0
+}
+
+const reportedPosts = new Set<string>()
+
+/** Drops entries that cannot be shown and says which ones, once each, in the server log. */
+function keepValidPosts(items: any[]): BlogPost[] {
+  const valid: BlogPost[] = []
+  for (const item of items) {
+    const problems = blogPostProblems(item)
+    if (problems.length === 0) {
+      valid.push(item)
+      continue
+    }
+    const id = String(item?.sys?.id ?? 'unknown')
+    const key = `${id}:${problems.join(',')}`
+    if (!reportedPosts.has(key) && reportedPosts.size < 500) {
+      reportedPosts.add(key)
+      console.warn(`[blog] Post ${id} is not shown: missing or invalid ${problems.join(', ')}`)
+    }
+  }
+  return valid
 }
 
 export function isValidImageGallery(entry: any): entry is ImageGallery {
@@ -845,9 +856,11 @@ export async function getBlogPosts(
         content_type: 'blogpost',
         limit: Math.min(limit, 1000),
         skip,
+        // Newest first in the query itself, so the limit keeps the newest posts.
+        order: ['-fields.publishDate'],
         include: 3, // Increased to include gallery references
       })
-      return sortPostsNewestFirst(res.items.filter(isValidBlogPost))
+      return sortPostsNewestFirst(keepValidPosts(res.items))
     },
     [],
     'Error fetching blog posts',
@@ -870,8 +883,7 @@ export async function getBlogPostBySlug(
         limit: 1,
         include: 3, // Increased to include gallery references
       })
-      const entry = res.items[0]
-      return isValidBlogPost(entry) ? entry : null
+      return keepValidPosts(res.items.slice(0, 1))[0] ?? null
     },
     null,
     `Error fetching blog post with slug: ${slug}`,
@@ -913,104 +925,6 @@ export async function getImageGalleries(
   )
 }
 
-export async function getFeaturedBlogPosts(
-  limit = 3,
-): Promise<BlogPost[]> {
-  return contentfulCall(
-    async (client) => {
-      const res = await client.getEntries({
-        content_type: 'blogpost',
-        'fields.featured': true,
-        limit: Math.min(limit, 100),
-        include: 3,
-      })
-      return sortPostsNewestFirst(res.items.filter(isValidBlogPost))
-    },
-    [],
-    'Error fetching featured posts',
-  )
-}
-
-export async function getBlogPostsByTag(
-  tag: string,
-  limit = 10,
-): Promise<BlogPost[]> {
-  if (!tag) {
-    console.error('Invalid tag for getBlogPostsByTag:', tag)
-    return []
-  }
-
-  return contentfulCall(
-    async (client) => {
-      const res = await client.getEntries({
-        content_type: 'blogpost',
-        'fields.tags[in]': [tag],
-        limit: Math.min(limit, 1000),
-        include: 3,
-      })
-      return sortPostsNewestFirst(res.items.filter(isValidBlogPost))
-    },
-    [],
-    `Error fetching posts by tag: ${tag}`,
-  )
-}
-
-export async function searchBlogPosts(
-  query: string,
-  limit = 10,
-): Promise<BlogPost[]> {
-  if (!query.trim()) return []
-
-  return contentfulCall(
-    async (client) => {
-      const res = await client.getEntries({
-        content_type: 'blogpost',
-        query: query.trim(),
-        limit: Math.min(limit, 1000),
-        include: 3,
-      })
-      return sortPostsNewestFirst(res.items.filter(isValidBlogPost))
-    },
-    [],
-    `Error searching posts with query: ${query}`,
-  )
-}
-
-export async function getAllTags(): Promise<string[]> {
-  return contentfulCall(
-    async (client) => {
-      const res = await client.getEntries({
-        content_type: 'blogpost',
-        limit: 1000,
-        select: ['fields.tags'],
-      })
-      const tags = res.items
-        .filter((item: any) => item && item.fields && item.fields.tags)
-        .flatMap((item: any) => toStringArray(item.fields.tags))
-        .filter(Boolean)
-        .filter((t: any, idx: number, arr: any[]) => arr.indexOf(t) === idx)
-        .sort()
-      return tags
-    },
-    [],
-    'Error fetching tags',
-  )
-}
-
-export async function getBlogPostsCount(): Promise<number> {
-  return contentfulCall(
-    async (client) => {
-      const res = await client.getEntries({
-        content_type: 'blogpost',
-        limit: 0,
-      })
-      return res.total
-    },
-    0,
-    'Error fetching post count',
-  )
-}
-
 export async function getRecentBlogPosts(
   limit = 50,
 ): Promise<BlogPost[]> {
@@ -1019,7 +933,10 @@ export async function getRecentBlogPosts(
       const res = await client.getEntries({
         content_type: 'blogpost',
         limit: Math.min(limit, 1000),
+        order: ['-fields.publishDate'],
         select: [
+          'sys.id',
+          'sys.updatedAt',
           'fields.title',
           'fields.slug',
           'fields.excerpt',
@@ -1027,7 +944,7 @@ export async function getRecentBlogPosts(
           'fields.author',
         ],
       })
-      return sortPostsNewestFirst(res.items.filter(isValidBlogPost))
+      return sortPostsNewestFirst(keepValidPosts(res.items))
     },
     [],
     'Error fetching recent posts',

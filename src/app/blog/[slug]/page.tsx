@@ -1,4 +1,5 @@
-// src/app/blog/[slug]/page.tsx - Use the right renderer
+// src/app/blog/[slug]/page.tsx
+import { cache } from 'react'
 import { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getBlogPostBySlug, getBlogPosts } from '@/lib/contentful'
@@ -9,6 +10,8 @@ import { Calendar, Clock, User, ArrowLeft, Tag } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { toStringValue, toStringArray, getAssetUrl, getAssetTitle } from '@/lib/contentful'
+import { blogPostMetadata, blogPostStructuredData, summarizeBlogPost } from '@/lib/blogSeo'
+import { createJsonLd } from '@/lib/structured-data'
 
 interface BlogPostPageProps {
   params: {
@@ -26,8 +29,17 @@ export async function generateStaticParams() {
   return posts.map(post => ({ slug: post.fields.slug }))
 }
 
+// One read per request, shared by the metadata and the page.
+const getPost = cache((slug: string) => getBlogPostBySlug(slug))
+
+export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
+  const post = await getPost(params.slug)
+  if (!post) return { title: 'Post not found', robots: { index: false, follow: true } }
+  return blogPostMetadata(summarizeBlogPost(post))
+}
+
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
-  const post = await getBlogPostBySlug(params.slug)
+  const post = await getPost(params.slug)
 
   // Only a post that really does not exist is a 404.
   if (!post) {
@@ -54,6 +66,10 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={createJsonLd(blogPostStructuredData(summarizeBlogPost(post)))}
+      />
       <Header />
       
       {/* Hero Section */}

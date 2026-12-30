@@ -6,6 +6,8 @@ import { BLOCKS, MARKS, INLINES } from '@contentful/rich-text-types'
 import type { Document, Node } from '@contentful/rich-text-types'
 import Image from 'next/image'
 import Link from 'next/link'
+import Script from 'next/script'
+import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { ExternalLink, Quote, Play, ShoppingCart, Sparkles, Eye, Calendar, Award } from 'lucide-react'
 import Gallery from './Gallery'
@@ -26,23 +28,10 @@ import type {
   VideoEmbed, 
   SocialEmbed 
 } from '@/lib/contentful'
+import { contentfulFileUrl, instagramEmbedUrl, safeLink, tweetUrl, videoEmbedUrl } from '@/lib/safeUrl'
 
 interface EnhancedRichTextRendererProps {
   content: Document
-}
-
-// Helper function to extract YouTube video ID
-function getYouTubeVideoId(url: string): string | null {
-  const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/
-  const match = url.match(regex)
-  return match ? match[1] : null
-}
-
-// Helper function to extract Vimeo video ID
-function getVimeoVideoId(url: string): string | null {
-  const regex = /(?:vimeo\.com\/)([0-9]+)/
-  const match = url.match(regex)
-  return match ? match[1] : null
 }
 
 // Product Showcase Component
@@ -53,7 +42,8 @@ function ProductShowcaseBlock({ product }: { product: ProductShowcase }) {
   const price = toStringValue(fields.price)
   const mintPrice = toStringValue(fields.mintPrice)
   const status = toStringValue(fields.status)
-  const mintUrl = toStringValue(fields.mintUrl)
+  // Only a checked http(s) link is ever used as the button's address.
+  const mintUrl = safeLink(toStringValue(fields.mintUrl))?.href
   const collectionName = toStringValue(fields.collectionName)
   const rarity = toStringValue(fields.rarity)
   const edition = toStringValue(fields.edition)
@@ -215,17 +205,9 @@ function VideoEmbedBlock({ video }: { video: VideoEmbed }) {
   const description = toStringValue(fields.description)
   const autoplay = fields.autoplay || false
 
-  // Extract video ID and create embed URL
-  let embedUrl = ''
-  const youtubeId = getYouTubeVideoId(videoUrl)
-  const vimeoId = getVimeoVideoId(videoUrl)
-
-  if (youtubeId) {
-    // The no-cookie player sets nothing until the visitor presses play.
-    embedUrl = `https://www.youtube-nocookie.com/embed/${youtubeId}${autoplay ? '?autoplay=1' : ''}`
-  } else if (vimeoId) {
-    embedUrl = `https://player.vimeo.com/video/${vimeoId}${autoplay ? '?autoplay=1' : ''}`
-  }
+  // The player address is rebuilt from the video ID; the CMS value itself is
+  // never used as the iframe source.
+  const embedUrl = videoEmbedUrl(videoUrl, Boolean(autoplay))
 
   if (!embedUrl) {
     return (
@@ -247,7 +229,7 @@ function VideoEmbedBlock({ video }: { video: VideoEmbed }) {
         <div className="relative aspect-video bg-black">
           <iframe
             src={embedUrl}
-            title={title}
+            title={title || 'Video'}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
             className="absolute inset-0 w-full h-full"
@@ -277,9 +259,22 @@ function VideoEmbedBlock({ video }: { video: VideoEmbed }) {
 function SocialEmbedBlock({ social }: { social: SocialEmbed }) {
   const fields = social.fields
   const platform = toStringValue(fields.platform)
-  const embedUrl = toStringValue(fields.embedUrl)
+  const rawUrl = toStringValue(fields.embedUrl)
   const caption = toStringValue(fields.caption)
   const showCaption = fields.showCaption !== false
+
+  // Each platform's address is checked and rebuilt before use. A value that
+  // does not pass is shown as a plain notice, never as markup or a link.
+  const tweet = platform === 'twitter' ? tweetUrl(rawUrl) : null
+  const instagram = platform === 'instagram' ? instagramEmbedUrl(rawUrl) : null
+  const link = platform === 'discord' || platform === 'tiktok' ? safeLink(rawUrl) : null
+  const unusable = !tweet && !instagram && !(link && link.external)
+
+  // The X script only scans the page when it first loads; ask it to render
+  // posts that appear later (for example after moving between articles).
+  useEffect(() => {
+    if (tweet) (window as { twttr?: { widgets?: { load?: () => void } } }).twttr?.widgets?.load?.()
+  }, [tweet])
 
   return (
     <motion.div
@@ -299,32 +294,35 @@ function SocialEmbedBlock({ social }: { social: SocialEmbed }) {
         
         {/* Embed Container */}
         <div className="p-6">
-          {platform === 'twitter' && (
-            <div 
-              dangerouslySetInnerHTML={{ 
-                __html: `<blockquote class="twitter-tweet"><a href="${embedUrl}"></a></blockquote><script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>` 
-              }} 
-            />
+          {tweet && (
+            <>
+              <blockquote className="twitter-tweet">
+                <a href={tweet} target="_blank" rel="noopener noreferrer">
+                  View this post on X
+                </a>
+              </blockquote>
+              <Script src="https://platform.twitter.com/widgets.js" strategy="lazyOnload" />
+            </>
           )}
-          
-          {platform === 'instagram' && (
+
+          {instagram && (
             <div className="flex justify-center">
               <iframe
-                src={`${embedUrl}/embed`}
+                src={instagram}
+                title="Instagram post"
                 width="400"
                 height="480"
                 frameBorder="0"
                 scrolling="no"
-                allowTransparency={true}
                 className="max-w-full"
               />
             </div>
           )}
-          
-          {(platform === 'discord' || platform === 'tiktok') && (
+
+          {link && link.external && (
             <div className="text-center">
               <a
-                href={embedUrl}
+                href={link.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 text-kaiju-pink hover:text-kaiju-red font-medium"
@@ -334,7 +332,9 @@ function SocialEmbedBlock({ social }: { social: SocialEmbed }) {
               </a>
             </div>
           )}
-          
+
+          {unusable && <p className="text-gray-600 text-center">This post could not be shown.</p>}
+
           {/* Caption */}
           {showCaption && caption && (
             <div className="mt-4 pt-4 border-t border-gray-200">
@@ -498,11 +498,13 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
 
           const { file, title, description } = asset.fields
           const isImage = file?.contentType?.startsWith('image/')
+          // Files are only ever linked or shown from Contentful's own hosts.
+          const fileUrl = contentfulFileUrl(file?.url)
           
           // Get alignment from node data
           const alignment = node.data?.align || 'center'
           
-          if (isImage && file?.url) {
+          if (isImage && fileUrl) {
             const alignmentClass = alignment === 'left' ? 'mr-auto' : 
                                  alignment === 'right' ? 'ml-auto' : 'mx-auto'
             
@@ -518,7 +520,7 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
               >
                 <div className={`relative rounded-xl overflow-hidden shadow-lg bg-gray-100 ${alignmentClass} ${alignment === 'left' || alignment === 'right' ? 'max-w-md' : 'max-w-3xl'}`}>
                   <Image
-                    src={`https:${file.url}?w=800&fit=pad&bg=rgb:ffffff`}
+                    src={`${fileUrl}?w=800&fit=pad&bg=rgb:ffffff`}
                     alt={title || description || 'Blog image'}
                     width={800}
                     height={0}
@@ -537,14 +539,14 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
           }
           
           // For non-image assets
-          if (file?.url) {
+          if (fileUrl) {
             return (
               <div className="my-8 p-4 border-2 border-gray-200 rounded-xl bg-gray-50">
                 <p className="text-gray-600">
                   📎 Attachment: <strong>{title || 'Download'}</strong>
                 </p>
                 <a
-                  href={`https:${file.url}`}
+                  href={fileUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-kaiju-pink hover:text-kaiju-red font-medium inline-flex items-center gap-1 mt-2"
@@ -619,7 +621,7 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
                 )}
                 {slug && (
                   <Link
-                    href={`/blog/${slug}`}
+                    href={`/blog/${encodeURIComponent(String(slug))}/`}
                     className="text-kaiju-pink hover:text-kaiju-red font-medium inline-flex items-center gap-1"
                   >
                     Read More <ExternalLink className="w-4 h-4" />
@@ -646,15 +648,15 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
       },
       [INLINES.HYPERLINK]: (node: Node, children: React.ReactNode) => {
         try {
-          const uri = node.data?.uri
-          if (!uri) return <span>{children}</span>
-          
-          const isExternal = uri.startsWith('http')
-          
-          if (isExternal) {
+          // Links typed by an editor: only http(s), mailto and paths on this
+          // site become links. Anything else is shown as plain text.
+          const link = safeLink(node.data?.uri)
+          if (!link) return <span>{children}</span>
+
+          if (link.external) {
             return (
               <a
-                href={uri}
+                href={link.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-kaiju-pink hover:text-kaiju-red font-medium underline inline-flex items-center gap-1"
@@ -667,7 +669,7 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
           
           return (
             <Link
-              href={uri}
+              href={link.href}
               className="text-kaiju-pink hover:text-kaiju-red font-medium underline"
             >
               {children}
@@ -687,7 +689,7 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
           
           return (
             <Link
-              href={`/blog/${slug}`}
+              href={`/blog/${encodeURIComponent(String(slug))}/`}
               className="text-kaiju-pink hover:text-kaiju-red font-medium underline"
             >
               {children}
@@ -703,11 +705,12 @@ export default function EnhancedRichTextRenderer({ content }: EnhancedRichTextRe
           const asset = node.data?.target
           const file = asset?.fields?.file
           
-          if (!file?.url) return <span>{children}</span>
+          const fileUrl = contentfulFileUrl(file?.url)
+          if (!fileUrl) return <span>{children}</span>
           
           return (
             <a
-              href={`https:${file.url}`}
+              href={fileUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="text-kaiju-pink hover:text-kaiju-red font-medium underline inline-flex items-center gap-1"
