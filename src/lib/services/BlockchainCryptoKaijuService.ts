@@ -254,7 +254,7 @@ class BlockchainCryptoKaijuService {
   private readonly PRIMARY_IPFS_GATEWAY = 'https://cryptokaiju.mypinata.cloud/ipfs'
   private readonly FALLBACK_GATEWAYS = [
     'https://gateway.pinata.cloud/ipfs',
-    'https://cloudflare-ipfs.com/ipfs'
+    'https://ipfs.io/ipfs'
   ]
   
   // Simplified timeouts

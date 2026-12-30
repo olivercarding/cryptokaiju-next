@@ -8,6 +8,11 @@ import { useActiveAccount, useSendTransaction } from "thirdweb/react"
 import { prepareTransaction, toWei } from "thirdweb"
 import { ethereum } from "thirdweb/chains"
 import { thirdwebClient } from '@/lib/thirdweb'
+import {
+  SHIPPING_COUNTRIES as COUNTRIES,
+  SHIPPING_PAYMENT_ADDRESS as PAYMENT_ADDRESS,
+  SHIPPING_RATES_USD,
+} from '@/lib/shipping'
 import Header from '@/components/layout/Header'
 
 interface MintedNFT {
@@ -46,8 +51,10 @@ interface ShippingRate {
   estimatedDays: string
 }
 
-// Your wallet address for receiving payments
-const PAYMENT_ADDRESS = "0x7205a1b9c5cf6494ba2ceb5adcca831c05536912"
+// How long to keep asking the server to save an order while the payment
+// transaction is still being confirmed on the network.
+const SAVE_RETRY_DELAY_MS = 6000
+const SAVE_MAX_ATTEMPTS = 40 // about four minutes
 
 export default function SuccessPage() {
   const [mintedNFTs, setMintedNFTs] = useState<MintedNFT[]>([])
@@ -56,6 +63,8 @@ export default function SuccessPage() {
   const [error, setError] = useState<string | null>(null)
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
   const [transactionHash, setTransactionHash] = useState<string | null>(null)
+  const [paidFromAddress, setPaidFromAddress] = useState<string | null>(null)
+  const [saveStatus, setSaveStatus] = useState<string | null>(null)
   const [ethPrice, setEthPrice] = useState<number>(3500) // Default ETH price
   
   // Thirdweb hooks
@@ -75,29 +84,6 @@ export default function SuccessPage() {
     country: 'US',
     specialInstructions: ''
   })
-
-  // Shipping rates in USD (will be converted to ETH)
-  const SHIPPING_RATES_USD = [
-    { country: 'US', priceUSD: 15.00, estimatedDays: '5-7 business days' },
-    { country: 'CA', priceUSD: 18.00, estimatedDays: '7-10 business days' },
-    { country: 'GB', priceUSD: 12.00, estimatedDays: '7-14 business days' },
-    { country: 'DE', priceUSD: 14.00, estimatedDays: '7-14 business days' },
-    { country: 'FR', priceUSD: 14.00, estimatedDays: '7-14 business days' },
-    { country: 'AU', priceUSD: 22.00, estimatedDays: '10-14 business days' },
-    { country: 'JP', priceUSD: 20.00, estimatedDays: '7-14 business days' },
-    { country: 'OTHER', priceUSD: 25.00, estimatedDays: '14-21 business days' },
-  ]
-
-  const COUNTRIES = [
-    { code: 'US', name: 'United States' },
-    { code: 'CA', name: 'Canada' },
-    { code: 'GB', name: 'United Kingdom' },
-    { code: 'DE', name: 'Germany' },
-    { code: 'FR', name: 'France' },
-    { code: 'AU', name: 'Australia' },
-    { code: 'JP', name: 'Japan' },
-    { code: 'OTHER', name: 'Other Country' },
-  ]
 
   // Load minted NFTs from sessionStorage
   useEffect(() => {
@@ -165,50 +151,78 @@ export default function SuccessPage() {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
-  // Submit order to Airtable with transaction hash
-  const submitOrder = async (txHash: string) => {
+  // Save the order. The server checks the payment on-chain, so while the
+  // transaction is still confirming it answers "retryable" and we ask again.
+  const submitOrder = async (txHash: string, walletAddress: string) => {
+    setIsSubmitting(true)
+    setError(null)
+
+    const payload = {
+      transactionHash: txHash,
+      walletAddress,
+      mintedNFTs: mintedNFTs.map(nft => ({
+        nfcId: nft.nfcId,
+        name: nft.metadata?.name || 'Unknown Kaiju',
+        tokenUri: nft.tokenUri
+      })),
+      shippingInfo: formData
+    }
+
+    let lastMessage = 'Failed to submit order'
+
     try {
-      const orderData = {
-        orderNumber: `CK-${Date.now()}`,
-        mintedNFTs: mintedNFTs.map(nft => ({
-          nfcId: nft.nfcId,
-          name: nft.metadata?.name || 'Unknown Kaiju',
-          tokenUri: nft.tokenUri
-        })),
-        shippingInfo: formData,
-        shippingCostUSD: totalCostUSD,
-        shippingCostETH: totalCostETH,
-        ethPrice: ethPrice,
-        paymentMethod: 'ETH',
-        transactionHash: txHash,
-        status: 'Payment Confirmed',
-        createdAt: new Date().toISOString()
+      for (let attempt = 1; attempt <= SAVE_MAX_ATTEMPTS; attempt++) {
+        let retryable = false
+        try {
+          const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          })
+          const result = await response.json().catch(() => ({}))
+
+          if (response.ok && result.orderNumber) {
+            setOrderNumber(result.orderNumber)
+            setSaveStatus(null)
+            setCurrentStep(3)
+            return
+          }
+
+          lastMessage = result.error || lastMessage
+          retryable = Boolean(result.retryable)
+          if (result.code === 'payment_pending') {
+            setSaveStatus('Payment sent. Waiting for the network to confirm it...')
+          } else if (retryable) {
+            setSaveStatus('Payment sent. Saving your order...')
+          }
+        } catch {
+          // Network error: the payment is already sent, so keep trying.
+          retryable = true
+          lastMessage = 'Could not reach the server'
+        }
+
+        if (!retryable) break
+        await new Promise(resolve => setTimeout(resolve, SAVE_RETRY_DELAY_MS))
       }
 
-      const response = await fetch('/api/orders', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(orderData)
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to submit order')
-      }
-
-      const result = await response.json()
-      setOrderNumber(result.orderNumber)
-      setCurrentStep(3)
-
-    } catch (error) {
-      console.error('Error submitting order:', error)
-      setError(error instanceof Error ? error.message : 'Failed to submit order')
+      setSaveStatus(null)
+      setError(
+        `${lastMessage}. Your payment was sent and you will not be charged again. ` +
+        `Use "Try saving again", or contact support with your transaction hash.`
+      )
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
   // Handle ETH payment for shipping
   const handleETHPayment = async () => {
+    // Never send a second payment for the same order: only retry the save.
+    if (transactionHash && paidFromAddress) {
+      await submitOrder(transactionHash, paidFromAddress)
+      return
+    }
+
     if (!account) {
       setError('Please connect your wallet to pay for shipping')
       return
@@ -216,9 +230,9 @@ export default function SuccessPage() {
 
     setIsSubmitting(true)
     setError(null)
+    const payer = account.address
 
     try {
-      console.log(`💸 Processing ETH payment: ${totalCostETH.toFixed(6)} ETH to ${PAYMENT_ADDRESS}`)
 
       // Prepare direct ETH transfer transaction
       const transaction = prepareTransaction({
@@ -231,21 +245,20 @@ export default function SuccessPage() {
       // Send the transaction
       sendTransaction(transaction, {
         onSuccess: async (result) => {
-          console.log("✅ Shipping payment successful:", result.transactionHash)
           setTransactionHash(result.transactionHash)
-          
-          // Submit order to Airtable with transaction hash
-          await submitOrder(result.transactionHash)
+          setPaidFromAddress(payer)
+          setSaveStatus('Payment sent. Saving your order...')
+          await submitOrder(result.transactionHash, payer)
         },
         onError: (error) => {
-          console.error("❌ Shipping payment failed:", error)
+          console.error("Shipping payment failed:", error)
           setError(`Payment failed: ${error.message}`)
           setIsSubmitting(false)
         },
       })
 
     } catch (error) {
-      console.error("❌ Error preparing shipping payment:", error)
+      console.error("Error preparing shipping payment:", error)
       setError(error instanceof Error ? error.message : 'Failed to prepare payment')
       setIsSubmitting(false)
     }
@@ -600,10 +613,30 @@ export default function SuccessPage() {
                       </div>
                     )}
 
+                    {saveStatus && (
+                      <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4 mb-6 text-sm text-blue-200" role="status">
+                        {saveStatus}
+                      </div>
+                    )}
+
+                    {transactionHash && (
+                      <div className="bg-white/5 rounded-lg p-4 mb-6">
+                        <div className="text-sm text-white/70 mb-1">Your payment transaction:</div>
+                        <a
+                          href={`https://etherscan.io/tx/${transactionHash}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-kaiju-pink hover:text-white transition-colors font-mono text-sm break-all"
+                        >
+                          {transactionHash}
+                        </a>
+                      </div>
+                    )}
+
                     <div className="flex gap-4">
                       <button
                         onClick={() => setCurrentStep(1)}
-                        disabled={isSubmitting || isPending}
+                        disabled={isSubmitting || isPending || !!transactionHash}
                         className="flex-1 py-4 px-6 rounded-xl bg-white/10 border border-white/20 text-white font-semibold hover:bg-white/20 transition-colors disabled:opacity-50"
                       >
                         Back to Shipping
@@ -613,14 +646,16 @@ export default function SuccessPage() {
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}
                         onClick={handleETHPayment}
-                        disabled={isSubmitting || isPending || !account}
+                        disabled={isSubmitting || isPending || (!account && !transactionHash)}
                         className="flex-1 bg-gradient-to-r from-kaiju-pink to-kaiju-red text-white font-bold text-lg py-4 rounded-xl shadow-xl border-2 border-kaiju-pink/50 hover:shadow-kaiju-pink/25 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
                       >
                         {isSubmitting || isPending ? (
                           <>
                             <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                            Sending Payment...
+                            {transactionHash ? 'Saving Order...' : 'Sending Payment...'}
                           </>
+                        ) : transactionHash ? (
+                          <>Try saving again</>
                         ) : !account ? (
                           <>
                             <Wallet size={20} />

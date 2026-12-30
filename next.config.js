@@ -58,12 +58,6 @@ const nextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'cloudflare-ipfs.com', // FIXED: was cf-ipfs.com
-        port: '',
-        pathname: '/**',
-      },
-      {
-        protocol: 'https',
         hostname: 'ipfs.io',
         port: '',
         pathname: '/**',
@@ -94,97 +88,42 @@ const nextConfig = {
         pathname: '/**',
       }
     ],
-    // Improved image optimization settings
+    // SVGs are allowed only together with the sandboxing policy and the
+    // attachment disposition below, so an SVG can never run script on our origin.
     dangerouslyAllowSVG: true,
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
     minimumCacheTTL: 60,
     formats: ['image/webp'],
-    // ENHANCED: Better error handling for image optimization
-    dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     // Add unoptimized flag for development debugging
     unoptimized: process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_DEBUG_IMAGES === 'true',
   },
   
-  // Enhanced CORS headers for API routes
+  // Response headers. The API routes set their own caching and are
+  // same-origin only, so no cross-origin (CORS) headers are sent.
   async headers() {
     return [
       {
-        source: '/api/ipfs/:path*',
+        source: '/:path*',
         headers: [
-          {
-            key: 'Access-Control-Allow-Origin',
-            value: '*',
-          },
-          {
-            key: 'Access-Control-Allow-Methods',
-            value: 'GET, OPTIONS',
-          },
-          {
-            key: 'Access-Control-Allow-Headers',
-            value: 'Content-Type, Authorization',
-          },
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=86400, s-maxage=86400',
-          },
-          // Add CORS headers for preflight
-          {
-            key: 'Access-Control-Max-Age',
-            value: '86400',
-          },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'geolocation=(), browsing-topics=()' },
         ],
       },
-      {
-        source: '/api/opensea/:path*',
-        headers: [
-          {
-            key: 'Access-Control-Allow-Origin',
-            value: '*',
-          },
-          {
-            key: 'Access-Control-Allow-Methods',
-            value: 'GET, OPTIONS',
-          },
-          {
-            key: 'Access-Control-Allow-Headers',
-            value: 'Content-Type, Authorization',
-          },
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=300, s-maxage=300',
-          },
-        ],
-      },
-      // ENHANCED: Add headers for all image requests with better caching
       {
         source: '/_next/image/:path*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=86400, s-maxage=86400',
-          },
-          {
-            key: 'Access-Control-Allow-Origin',
-            value: '*',
-          },
-          // ADDED: Better error handling for images
-          {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
-          },
+          { key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=86400' },
         ],
       },
-      // Add headers for static assets
       {
         source: '/images/:path*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
     ]
