@@ -194,11 +194,13 @@ const nextConfig = {
     ignoreDuringBuilds: false,
   },
 
-  // Experimental features to help with Web3 compatibility
   experimental: {
-    esmExternals: 'loose',
-    // ADDED: Better handling of large pages (useful for NFT collections)
     largePageDataBytes: 128 * 1024, // 128KB
+  },
+
+  // Strip console.log/info/debug from production bundles; keep warnings and errors.
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error', 'warn'] } : false,
   },
 
   // Add redirects for legacy routes (already in vercel.json but good to have here too)
@@ -217,14 +219,8 @@ const nextConfig = {
     ]
   },
 
-  // Improve performance
   compress: true,
   poweredByHeader: false,
-  
-  // Environment variables
-  env: {
-    CUSTOM_KEY: process.env.CUSTOM_KEY,
-  },
 }
 
 module.exports = nextConfig
