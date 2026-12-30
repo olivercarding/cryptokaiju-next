@@ -1,36 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CryptoKaiju website
 
-## Getting Started
+The site at [cryptokaiju.io](https://cryptokaiju.io): collection pages, token lookup, minting and shipping claims for physical collectibles.
 
-First, run the development server:
+Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS v4. Hosted on Vercel.
+
+## Run it locally
+
+Requires Node 22 (see `.nvmrc`).
 
 ```bash
+npm ci
+cp .env.example .env.local   # then fill in the values
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The only variable the app cannot start without is `NEXT_PUBLIC_THIRDWEB_CLIENT_ID`. `.env.example` lists every variable, what it is for and what happens when it is missing.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Commands
 
-## Learn More
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript, no output |
+| `npm test` | Unit tests (Vitest) |
+| `npm run check` | Lint, type-check and tests together |
 
-To learn more about Next.js, take a look at the following resources:
+CI (`.github/workflows/ci.yml`) runs lint, type-check, tests and a build on every pull request and on `main`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## What the site depends on
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Service | Used for | Where |
+| --- | --- | --- |
+| Ethereum mainnet | Token data, mint price, minting, shipping payments | `src/lib/thirdweb.ts`, `src/lib/services/BlockchainCryptoKaijuService.ts` |
+| thirdweb | Wallet connection and transactions | `src/lib/thirdweb.ts` |
+| Mint claim backend | Reserves a mintable token and its proof before minting | `src/components/home/HeroSection.tsx` (separate repository) |
+| Contentful | Blog posts and Kaijudex batches | `src/lib/contentful.ts` |
+| Airtable | Shipping orders | `src/lib/server/airtableOrders.ts` |
+| IPFS (Pinata gateway) | Token metadata and images | `src/app/api/ipfs/` |
+| OpenSea API | Fallback metadata and wallet holdings | `src/app/api/opensea/` |
+| CoinGecko | ETH price for shipping quotes | `src/app/success/page.tsx`, `src/lib/server/paymentVerification.ts` |
 
-## Deploy on Vercel
+Contracts (Ethereum mainnet): Kaiju NFT `0x102C527714AB7e652630cAc7a30Abb482B041Fd0`, mint contract `0x86153A0d9c060BE48A0cfc2daEed3Eee957C9DD7`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Layout
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/app/            Pages and API routes (App Router)
+src/app/api/        orders, ipfs and opensea route handlers
+src/components/     UI, grouped by page area
+src/lib/            Data access, hooks and helpers
+src/lib/server/     Server-only code used by the API routes
+src/test/           Test helpers
+```
+
+## Shipping orders
+
+After minting, the owner pays shipping in ETH on `/success` and the order is saved by `POST /api/orders`.
+
+- The server checks the payment on-chain before saving: it must be confirmed, sent to the shipping wallet (`src/lib/shipping.ts`) and sent from the ordering wallet.
+- Saving is idempotent per payment transaction, so the page can retry safely.
+- A paid order is never dropped. If the amount, token ownership or an earlier order cannot be confirmed, the order is saved with status `Needs Review` and a note explaining why.
+
+Airtable columns used: `Order Number`, `Status`, `Customer Name`, `Email`, `Phone`, `Shipping Address`, `Special Instructions`, `NFTs`, `NFT Count`, `Shipping Cost`, `Currency`, `Created At`, `NFC IDs`, `Token URIs`, and for payment details `Transaction Hash`, `Wallet Address`, `Amount Paid ETH`, `ETH Price USD`, `Review Notes`. If the payment columns are missing, the payment reference is written into `Special Instructions` instead.
+
+Shipping rates live in `src/lib/shipping.ts` and are shared by the page and the API.
+
+## Deployment
+
+Vercel builds and deploys `main`; pull requests get preview deployments. Environment variables are set in the Vercel project. Redirects for old URLs are in `vercel.json`.
