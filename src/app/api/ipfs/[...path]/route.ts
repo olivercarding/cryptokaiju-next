@@ -1,7 +1,7 @@
 // src/app/api/ipfs/[...path]/route.ts
 // Serves CryptoKaiju images and metadata from IPFS through our gateways.
-// Only images and JSON are returned; everything else is refused. Caching is
-// left to the CDN and browser (IPFS content never changes for a given CID).
+// Only images and JSON are returned; everything else is refused. Responses
+// are cached by the CDN and browser (IPFS content never changes for a given CID).
 
 import { NextRequest, NextResponse } from 'next/server'
 import { fetchFromGateways } from '@/lib/server/ipfsGateways'
@@ -20,8 +20,9 @@ const BASE_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
 }
 
-export async function GET(request: NextRequest, { params }: { params: { path: string[] } }) {
-  const ipfsPath = resolveIpfsPath(params.path ?? [])
+export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+  const { path } = await params
+  const ipfsPath = resolveIpfsPath(path ?? [])
   if (!ipfsPath) {
     return NextResponse.json({ error: 'Invalid IPFS path' }, { status: 400, headers: { ...BASE_HEADERS, 'Cache-Control': FAILURE_CACHE } })
   }

@@ -14,9 +14,9 @@ import { blogPostMetadata, blogPostStructuredData, summarizeBlogPost } from '@/l
 import { createJsonLd } from '@/lib/structured-data'
 
 interface BlogPostPageProps {
-  params: {
+  params: Promise<{
     slug: string
-  }
+  }>
 }
 
 // Posts are built ahead of time and refreshed every 5 minutes. If Contentful
@@ -33,13 +33,15 @@ export async function generateStaticParams() {
 const getPost = cache((slug: string) => getBlogPostBySlug(slug))
 
 export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
-  const post = await getPost(params.slug)
+  const { slug } = await params
+  const post = await getPost(slug)
   if (!post) return { title: 'Post not found', robots: { index: false, follow: true } }
   return blogPostMetadata(summarizeBlogPost(post))
 }
 
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
-  const post = await getPost(params.slug)
+  const { slug } = await params
+  const post = await getPost(slug)
 
   // Only a post that really does not exist is a 404.
   if (!post) {

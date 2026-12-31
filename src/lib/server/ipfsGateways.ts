@@ -41,6 +41,9 @@ async function fetchFromGateway(
       signal: controller.signal,
       headers: { Accept: 'application/json, image/*' },
       redirect: 'follow',
+      // Keep a fetched file (IPFS content never changes for a given CID).
+      // Next.js 14 did this by default; from 15 it has to be asked for.
+      cache: 'force-cache',
     })
     if (!response.ok) return null
 

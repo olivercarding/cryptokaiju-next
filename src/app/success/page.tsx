@@ -8,6 +8,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { CheckCircle, Package, ArrowRight, Wallet, MapPin, AlertCircle, Search } from 'lucide-react'
 import { useActiveAccount, useActiveWallet, useActiveWalletConnectionStatus } from 'thirdweb/react'
@@ -690,7 +691,7 @@ export default function SuccessPage() {
 
           <p className="text-center text-white/70 text-sm mt-6">
             Need help? <a className="text-kaiju-pink-light underline" href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">Ask us on Discord</a>
-            {' '}or go <a className="text-kaiju-pink-light underline" href="/#hero">back to mint</a>.
+            {' '}or go <Link className="text-kaiju-pink-light underline" href="/#hero">back to mint</Link>.
           </p>
         </div>
       </Shell>

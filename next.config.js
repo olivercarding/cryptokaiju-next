@@ -171,11 +171,6 @@ const nextConfig = {
     ignoreBuildErrors: false,
   },
   
-  // ESLint configuration
-  eslint: {
-    ignoreDuringBuilds: false,
-  },
-
   experimental: {
     largePageDataBytes: 128 * 1024, // 128KB
   },
