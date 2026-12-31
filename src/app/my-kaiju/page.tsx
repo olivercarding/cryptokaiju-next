@@ -36,7 +36,7 @@ import HeroBackdrop from '@/components/shared/HeroBackdrop'
 /* ------------------------------------------------------------------ */
 /* ---------------------  SIMPLIFIED KAIJU CARD  ------------------- */
 /* ------------------------------------------------------------------ */
-const SimplifiedKaijuCard = ({ kaiju, index }: { kaiju: KaijuNFT; index: number }) => {
+const SimplifiedKaijuCard = ({ kaiju, index, detailsLoading = false }: { kaiju: KaijuNFT; index: number; detailsLoading?: boolean }) => {
   const [imgErr, setImgErr] = useState(false)
 
   const getSrc = () => {
@@ -54,9 +54,11 @@ const SimplifiedKaijuCard = ({ kaiju, index }: { kaiju: KaijuNFT; index: number 
     <motion.div
       initial={{ opacity: 0, y: 30 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: index * 0.05 }}
+      transition={{ duration: 0.4, delay: Math.min(index, 8) * 0.05 }}
       whileHover={{ y: -4, scale: 1.02 }}
       className="group relative"
+      data-kaiju-card={kaiju.tokenId}
+      data-details={detailsLoading ? 'loading' : kaiju.ipfsData ? 'loaded' : 'unavailable'}
     >
       {/* WHOLE CARD IS CLICKABLE */}
       <Link href={`/kaiju/${kaiju.tokenId}`} className="block">
@@ -75,14 +77,19 @@ const SimplifiedKaijuCard = ({ kaiju, index }: { kaiju: KaijuNFT; index: number 
 
           {/* Image */}
           <div className="relative h-48 mb-4 rounded-lg overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100">
-            <Image
-              src={getSrc()}
-              alt={kaiju.ipfsData?.name || `Kaiju #${kaiju.tokenId}`}
-              fill
-              sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
-              className="object-contain p-3 group-hover:scale-105 transition-transform duration-300"
-              onError={() => setImgErr(true)}
-            />
+            {detailsLoading ? (
+              // The artwork's address is in the metadata file, which is still loading.
+              <div className="absolute inset-0 animate-pulse bg-gray-200" aria-hidden="true" />
+            ) : (
+              <Image
+                src={getSrc()}
+                alt={kaiju.ipfsData?.name || `Kaiju #${kaiju.tokenId}`}
+                fill
+                sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                className="object-contain p-3 group-hover:scale-105 transition-transform duration-300"
+                onError={() => setImgErr(true)}
+              />
+            )}
             
             {/* Hover overlay */}
             <div className="absolute inset-0 bg-kaiju-pink/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
@@ -103,6 +110,12 @@ const SimplifiedKaijuCard = ({ kaiju, index }: { kaiju: KaijuNFT; index: number 
             {truncatedDescription && (
               <p className="text-gray-600 text-sm mb-3 leading-relaxed">
                 {truncatedDescription}
+              </p>
+            )}
+            {detailsLoading && <p className="text-gray-600 text-sm mb-3">Loading name and artwork…</p>}
+            {!detailsLoading && !kaiju.ipfsData && (
+              <p className="text-gray-600 text-sm mb-3">
+                This Kaiju&rsquo;s name and artwork could not be loaded right now. It is still yours.
               </p>
             )}
 
@@ -215,6 +228,8 @@ const SearchSection = ({ connected }: { connected: boolean }) => {
 /* --------------------- manual fetch hook --------------------- */
 function useManualKaijuFetch() {
   const [kaijus, setKaijus] = useState<KaijuNFT[]>([])
+  // Token IDs listed on screen whose name and artwork are still loading.
+  const [loadingDetails, setLoadingDetails] = useState<ReadonlySet<string>>(new Set())
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The wallet whose answer (a list or an error) is on screen. Until it is the
@@ -228,7 +243,14 @@ function useManualKaijuFetch() {
     setLoading(true)
     setError(null)
     try {
-      const data = await BlockchainCryptoKaijuService.getTokensForAddress(addr)
+      const data = await BlockchainCryptoKaijuService.getTokensForAddress(addr, progress => {
+        if (latest.current !== run) return
+        // The list is known: show it now and fill each card in as its details arrive.
+        setKaijus(progress.kaijus)
+        setLoadingDetails(new Set(progress.loadingDetails))
+        setAnsweredFor(addr)
+        setLoading(false)
+      })
       if (latest.current === run) setKaijus(data)
     } catch (e) {
       if (latest.current !== run) return
@@ -236,6 +258,7 @@ function useManualKaijuFetch() {
       setKaijus([])
     } finally {
       if (latest.current === run) {
+        setLoadingDetails(new Set())
         setAnsweredFor(addr)
         setLoading(false)
       }
@@ -245,12 +268,13 @@ function useManualKaijuFetch() {
   const clear = () => {
     latest.current++
     setKaijus([])
+    setLoadingDetails(new Set())
     setError(null)
     setLoading(false)
     setAnsweredFor(null)
   }
 
-  return { kaijus, loading, error, answeredFor, fetchKaijus, clear }
+  return { kaijus, loadingDetails, loading, error, answeredFor, fetchKaijus, clear }
 }
 
 /* ------------------------------------------------------------------ */
@@ -262,7 +286,7 @@ export default function MyKaijuPage() {
   // True while a wallet connected on an earlier visit is being restored.
   const reconnecting = useActiveWalletConnectionStatus() === 'connecting' && !connected
 
-  const { kaijus, loading: fetching, error, answeredFor, fetchKaijus, clear } = useManualKaijuFetch()
+  const { kaijus, loadingDetails, loading: fetching, error, answeredFor, fetchKaijus, clear } = useManualKaijuFetch()
   const loading = fetching || (connected && answeredFor !== account?.address)
 
   useEffect(() => {
@@ -455,7 +479,7 @@ export default function MyKaijuPage() {
                 {/* OPTIMIZED GRID WITH SIMPLIFIED CARDS */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
                   {kaijus.map((k, i) => (
-                    <SimplifiedKaijuCard key={k.tokenId} kaiju={k} index={i} />
+                    <SimplifiedKaijuCard key={k.tokenId} kaiju={k} index={i} detailsLoading={loadingDetails.has(k.tokenId)} />
                   ))}
                 </div>
               </>

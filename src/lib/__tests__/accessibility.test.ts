@@ -206,6 +206,15 @@ describe('controls', () => {
     }
   })
 
+  it('the side of a card that faces away is not drawn, so its labels cannot show through mirrored', () => {
+    for (const file of ['src/components/home/MysteriesSection.tsx', 'src/components/pages/KaijudexPageClient.tsx']) {
+      const text = read(file)
+      // Front: hidden once flipped. Back: hidden until flipped.
+      expect(text, file).toMatch(/rotateY\(180deg\)' : 'rotateY\(0deg\)',[\s\S]{0,260}?visibility: isFlipped \? 'hidden' : 'visible'/)
+      expect(text, file).toMatch(/rotateY\(0deg\)' : 'rotateY\(-180deg\)',[\s\S]{0,260}?visibility: isFlipped \? 'visible' : 'hidden'/)
+    }
+  })
+
   it('the shipping form ties each error to its field', () => {
     const page = read('src/app/success/page.tsx')
     expect(page).toContain('aria-invalid={error ? true : undefined}')

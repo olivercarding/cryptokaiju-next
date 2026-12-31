@@ -198,3 +198,131 @@ describe("loading a wallet's collection", () => {
     await expect(service.getTokensForAddress('not an address')).rejects.toMatchObject({ type: ErrorType.VALIDATION })
   })
 })
+
+describe('a collection shows before its details have loaded', () => {
+  const PRIMARY = 'https://cryptokaiju.mypinata.cloud/ipfs/'
+  const uri = (name: string) => `${PRIMARY}${name}`
+  /** How each metadata address answers: a body, 'missing' (404), or 'never'. */
+  let answers: Record<string, unknown>
+  let asked: string[]
+
+  beforeEach(() => {
+    chain.contract = new FakeKaijuContract()
+      .mint(1, { nfc: nfcAsText('04000000000001'), uri: uri('QmOne') })
+      .mint(2, { nfc: nfcAsText('04000000000002'), uri: uri('QmGone') })
+      .mint(3, { nfc: nfcAsText('04000000000003'), uri: uri('QmThree') })
+    answers = {}
+    asked = []
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === '/api/chain/read/') return chainEndpoint(init)
+      asked.push(url)
+      const answer = answers[url]
+      if (answer === 'never') {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('timed out', 'TimeoutError')))
+        })
+      }
+      if (answer === undefined || answer === 'missing') return new Response('not found', { status: 404 })
+      return Response.json(answer)
+    })
+  })
+
+  it('lists every Kaiju as soon as the contract answers, then fills in names as they arrive', async () => {
+    answers[uri('QmOne')] = { name: 'One' }
+    answers[uri('QmThree')] = { name: 'Three' }
+    const service = await loadService()
+    const seen: Array<{ names: Array<string | undefined>; loading: string[] }> = []
+
+    const kaijus = await service.getTokensForAddress(OWNER_A, progress => {
+      seen.push({ names: progress.kaijus.map(kaiju => kaiju.ipfsData?.name), loading: progress.loadingDetails })
+    })
+
+    // First report: all three, by token ID only, before any metadata request.
+    expect(seen[0]).toEqual({ names: [undefined, undefined, undefined], loading: ['1', '2', '3'] })
+    // Last report: nothing still loading, and the one with no file has nothing made up.
+    expect(seen[seen.length - 1]).toEqual({ names: ['One', undefined, 'Three'], loading: [] })
+    expect(kaijus.map(kaiju => kaiju.tokenId)).toEqual(['1', '2', '3'])
+    expect(kaijus[1].ipfsData).toBeUndefined()
+  })
+
+  it('does not hold the other Kaiju back for a file that never arrives', async () => {
+    vi.useFakeTimers()
+    answers[uri('QmOne')] = { name: 'One' }
+    answers[uri('QmThree')] = { name: 'Three' }
+    answers[uri('QmGone')] = 'never'
+    answers['/api/ipfs/QmGone/'] = 'never'
+    const service = await loadService()
+    let latest: { names: Array<string | undefined>; loading: string[] } | null = null
+    let finished = false
+    const load = service
+      .getTokensForAddress(OWNER_A, progress => {
+        latest = { names: progress.kaijus.map(kaiju => kaiju.ipfsData?.name), loading: progress.loadingDetails }
+      })
+      .then(() => (finished = true))
+
+    await vi.advanceTimersByTimeAsync(500)
+    expect(latest).toEqual({ names: ['One', undefined, 'Three'], loading: ['2'] })
+    expect(finished).toBe(false)
+
+    // The proxy is asked alongside the gateway once the gateway has been slow, not after it gives up.
+    expect(asked).not.toContain('/api/ipfs/QmGone/')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(asked).toContain('/api/ipfs/QmGone/')
+
+    // Both give up well inside a quarter of a minute (it used to take about 25 seconds).
+    await vi.advanceTimersByTimeAsync(12_000)
+    await load
+    expect(latest).toEqual({ names: ['One', undefined, 'Three'], loading: [] })
+  })
+
+  it('asks the site proxy at once when the gateway says it does not have the file', async () => {
+    answers['/api/ipfs/QmGone/'] = { name: 'From the proxy' }
+    answers[uri('QmOne')] = { name: 'One' }
+    answers[uri('QmThree')] = { name: 'Three' }
+    const service = await loadService()
+    const kaijus = await service.getTokensForAddress(OWNER_A)
+    expect(kaijus[1].ipfsData?.name).toBe('From the proxy')
+    // No browser-side request to the public gateways: the proxy asks them from the server.
+    expect(asked.some(url => /gateway\.pinata\.cloud|ipfs\.io/.test(url))).toBe(false)
+  })
+
+  it('does not ask again, for a while, for a file nobody had', async () => {
+    const service = await loadService()
+    await service.getTokensForAddress(OWNER_A)
+    const first = asked.filter(url => url.includes('QmGone')).length
+    expect(first).toBe(2) // the gateway, then the proxy
+
+    // A fresh look at the same token (its page, say) does not wait on the file again.
+    const again = await service.getByTokenId('2').catch(() => null)
+    expect(asked.filter(url => url.includes('QmGone'))).toHaveLength(first)
+    expect(again?.nft.tokenId).toBe('2')
+  })
+
+  it('gives someone who starts watching part-way through what is already known', async () => {
+    vi.useFakeTimers()
+    answers[uri('QmOne')] = { name: 'One' }
+    answers[uri('QmThree')] = 'never'
+    answers['/api/ipfs/QmThree/'] = 'never'
+    const service = await loadService()
+    const first = service.getTokensForAddress(OWNER_A, () => {})
+    await vi.advanceTimersByTimeAsync(600)
+
+    const late: string[][] = []
+    const second = service.getTokensForAddress(OWNER_A, progress => late.push(progress.loadingDetails))
+    expect(late[0]).toEqual(['3'])
+
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await first).toEqual(await second)
+    expect(late[late.length - 1]).toEqual([])
+  })
+
+  it('carries on loading when the page watching it throws', async () => {
+    answers[uri('QmOne')] = { name: 'One' }
+    const service = await loadService()
+    const kaijus = await service.getTokensForAddress(OWNER_A, () => {
+      throw new Error('render failed')
+    })
+    expect(kaijus).toHaveLength(3)
+  })
+})
