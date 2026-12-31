@@ -173,13 +173,15 @@ describe('controls', () => {
     const dialogs = components.filter(file => /\srole="dialog"/.test(file.text))
     expect(dialogs.map(file => file.path).sort()).toEqual([
       'src/components/blog/Gallery.tsx',
+      'src/components/checkout/TopUpDialog.tsx',
       'src/components/pages/BatchDetailPageClient.tsx',
       'src/components/shared/MintSuccessModal.tsx',
     ])
     for (const file of dialogs) {
       expect(file.text, file.path).toContain('aria-modal="true"')
       expect(file.text, file.path).toMatch(/aria-label(ledby)?=/)
-      expect(file.text, file.path).toMatch(/useDialog<HTMLDivElement>\(isOpen, onClose\)/)
+      // The top-up window is only on the page while it is open.
+      expect(file.text, file.path).toMatch(/useDialog<HTMLDivElement>\((isOpen|true), onClose\)/)
     }
   })
 
@@ -201,6 +203,15 @@ describe('controls', () => {
       const text = read(file)
       expect(text, file).toMatch(/\{isFlipped \? 'Show collectible' : 'Show NFT'\}/)
       expect(text, file).not.toMatch(/Hover to (flip|see)/)
+    }
+  })
+
+  it('the side of a card that faces away is not drawn, so its labels cannot show through mirrored', () => {
+    for (const file of ['src/components/home/MysteriesSection.tsx', 'src/components/pages/KaijudexPageClient.tsx']) {
+      const text = read(file)
+      // Front: hidden once flipped. Back: hidden until flipped.
+      expect(text, file).toMatch(/rotateY\(180deg\)' : 'rotateY\(0deg\)',[\s\S]{0,260}?visibility: isFlipped \? 'hidden' : 'visible'/)
+      expect(text, file).toMatch(/rotateY\(0deg\)' : 'rotateY\(-180deg\)',[\s\S]{0,260}?visibility: isFlipped \? 'visible' : 'hidden'/)
     }
   })
 

@@ -6,7 +6,7 @@ import { ArrowLeft, FileText, Scale, Shield } from 'lucide-react'
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
 import { TERMS_UPDATED, formatLegalDate } from '@/lib/legal'
-import { loopForever } from '@/lib/motion'
+import HeroBackdrop from '@/components/shared/HeroBackdrop'
 
 export default function TermsPage() {
   return (
@@ -16,17 +16,7 @@ export default function TermsPage() {
       <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* Dark Hero Section */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
-          {/* Animated background elements */}
-          <div className="absolute inset-0">
-            <motion.div 
-              className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_50%,theme(colors.kaiju-pink/20)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1, 1.2, 1],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ duration: 8, repeat: loopForever() }}
-            />
-          </div>
+          <HeroBackdrop particles={0} secondGlow={false} />
           
           <div className="relative z-10 max-w-7xl mx-auto px-6">
             {/* Back Navigation */}
@@ -154,7 +144,7 @@ export default function TermsPage() {
                 <section>
                   <h2 className="text-2xl font-bold text-kaiju-navy mb-4">4. Payment and Pricing</h2>
                   <p className="text-gray-700 leading-relaxed mb-4">
-                    Minting and delivery are paid for in Ethereum (ETH) from your own wallet, plus network gas fees. We do not take card payments on this site; if your wallet offers a way to buy ETH with a card, that purchase is with the wallet provider, not with us. Prices are subject to change without notice. All sales are final unless the product is defective or undelivered.
+                    Minting and delivery are paid for in Ethereum (ETH) from your own wallet, plus network gas fees. We do not take card payments ourselves. If you use &ldquo;Add funds&rdquo; to buy ETH with a card, that purchase is between you and the payment provider you pick in that window, under its own terms, and the ETH goes to your own wallet. Prices are subject to change without notice. All sales are final unless the product is defective or undelivered.
                   </p>
                   
                   <h3 className="text-xl font-semibold text-kaiju-navy mb-3">4.1 Refund Policy</h3>

@@ -1,11 +1,12 @@
 // src/components/home/HeroSection.tsx
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { motion } from 'framer-motion'
 import MysteryBox from '../shared/MysteryBox'
 import MintSuccessModal from '../shared/MintSuccessModal'
-import { useActiveAccount, useSendTransaction } from "thirdweb/react"
+import { useActiveAccount, useActiveWallet } from "thirdweb/react"
 import { getContract, prepareContractCall, waitForReceipt } from "thirdweb"
 import { ethereum } from "thirdweb/chains"
 import { thirdwebClient, MERKLE_MINTER_ADDRESS, MERKLE_MINTER_ABI } from '@/lib/thirdweb'
@@ -16,13 +17,26 @@ import { browserStorage, confirmMint, recordMint, removeMint } from '@/lib/shipp
 import { WALLET_UNAVAILABLE_MESSAGE, walletConfigured } from '@/lib/walletConfig'
 import { openWalletConnect } from '@/lib/walletSession'
 import { loopForever, scrollBehavior } from '@/lib/motion'
+import HeroBackdrop from '@/components/shared/HeroBackdrop'
+import FundsPanel from '@/components/checkout/FundsPanel'
+import { fundsNeeded, shortfallWei, topUpAmountEth } from '@/lib/checkout'
+import { useEthPrice } from '@/lib/hooks/useEthPrice'
+import { useWalletFunds } from '@/lib/hooks/useWalletFunds'
+import { sendOnMainnet } from '@/lib/sendOnMainnet'
+import { SHIPPING_COUNTRIES, calculateShippingUSD } from '@/lib/shipping'
+import { readShipTo, saveShipTo } from '@/lib/shipTo'
+
+// The window for adding funds carries the wallet service's purchase screens,
+// so it is fetched only when someone opens it.
+const TopUpDialog = dynamic(() => import('@/components/checkout/TopUpDialog'), { ssr: false })
+import { mysteryDesigns as boxDesigns } from '@/content/home'
 
 type Notice = { kind: 'error' | 'info'; text: string }
 
 interface HeroSectionProps {
   mysteryDesigns?: Array<{
     type: string
-    essence: string  // UPDATED: Changed from 'power' to 'essence'
+    essence: string
   }>
   onMint?: (quantity: number) => void
   onViewPossibilities?: () => void
@@ -50,12 +64,7 @@ interface ContractClaim {
 }
 
 export default function HeroSection({ 
-  mysteryDesigns = [
-    { type: 'Plush', essence: 'Glows in the dark' },  // UPDATED: Changed from 'power' to 'essence'
-    { type: 'Vinyl', essence: 'Water manipulation' },
-    { type: 'Plush', essence: 'Fire breathing' },
-    { type: 'Vinyl', essence: 'Eternal rebirth' },
-  ],
+  mysteryDesigns = boxDesigns,
   onMint,
   onViewPossibilities
 }: HeroSectionProps) {
@@ -77,7 +86,20 @@ export default function HeroSection({
 
   // Thirdweb hooks
   const account = useActiveAccount()
-  const { mutate: sendTransaction, isPending } = useSendTransaction()
+  const wallet = useActiveWallet()
+  // True from the press of "Mint" until the wallet has sent the transaction.
+  const [isPending, setIsPending] = useState(false)
+
+  // Where the toys will be sent, if the buyer says so before minting: it lets
+  // the shipping cost be counted in the same top-up as the mint.
+  const [shipTo, setShipTo] = useState<string | null>(null)
+  const [showTopUp, setShowTopUp] = useState(false)
+  useEffect(() => setShipTo(readShipTo(browserStorage())), [])
+  const chooseShipTo = (code: string) => {
+    const chosen = code || null
+    setShipTo(chosen)
+    saveShipTo(browserStorage(), chosen)
+  }
   
   // Fetch total supply from blockchain
   const { totalSupply, isLoading: isLoadingSupply } = useTotalSupply()
@@ -98,6 +120,25 @@ export default function HeroSection({
   // unknown nothing is offered for sale.
   const priceKnown = priceInWei > BigInt(0)
   const priceUnavailable = !isLoadingPrice && !priceKnown
+
+  // What the wallet has to hold for this mint (and shipping, once a
+  // destination is chosen), read only when there is something to add up.
+  const addingUp = !!account && numToMint > 0
+  const { price: ethPrice } = useEthPrice(addingUp && shipTo !== null)
+  const ethPriceUsd = ethPrice.status === 'ready' ? ethPrice.usd : null
+  const { funds, refresh: refreshFunds } = useWalletFunds(account?.address ?? null, addingUp)
+  const gasPriceWei = funds.status === 'ready' ? funds.gasPriceWei : null
+  const needed = addingUp
+    ? fundsNeeded({
+        boxes: numToMint,
+        mintPriceWei: priceKnown ? priceInWei : null,
+        shippingUsd: shipTo ? calculateShippingUSD(shipTo, numToMint) : null,
+        ethPriceUsd,
+        gasPriceWei,
+      })
+    : null
+  const shortWei = needed && funds.status === 'ready' ? shortfallWei(needed.totalWei, funds.balanceWei) : BigInt(0)
+  const shipToName = SHIPPING_COUNTRIES.find(country => country.code === shipTo)?.name
 
   // Helper function to convert UserClaim to ContractClaim
   const convertToContractClaims = (claims: UserClaim[]): ContractClaim[] => {
@@ -229,9 +270,18 @@ export default function HeroSection({
       return
     }
 
+    // The contract takes exactly the price, so a wallet holding less cannot
+    // mint: offer to add funds instead of sending a transaction that fails.
+    if (funds.status === 'ready' && funds.balanceWei < priceInWei * BigInt(userClaims.length)) {
+      setNotice({ kind: 'info', text: 'Your wallet does not hold enough ETH for this mint yet. Add funds, then press Mint again. Nothing has been charged.' })
+      if (walletConfigured) setShowTopUp(true)
+      return
+    }
+
     const minter = account.address
     const claimsToMint = userClaims
 
+    let transaction
     try {
       const contract = getContract({
         client,
@@ -240,68 +290,75 @@ export default function HeroSection({
         abi: MERKLE_MINTER_ABI,
       })
 
-      const transaction = prepareContractCall({
+      transaction = prepareContractCall({
         contract,
         method: "multiOpenMint",
         params: [minter, convertToContractClaims(claimsToMint), convertToContractProofs(proofs)],
         value: priceInWei * BigInt(claimsToMint.length), // the contract requires the exact amount
       })
-
-      sendTransaction(transaction as any, {
-        onSuccess: async (result) => {
-          const mintTxHash = result.transactionHash
-          const storage = browserStorage()
-          const nfts = claimsToMint.map(claim => ({
-            nfcId: claim.nfcId,
-            tokenUri: claim.tokenUri,
-            birthday: claim.birthday
-          }))
-
-          // Record the mint now, so shipping can be claimed later even if this
-          // tab is closed before the dialog appears.
-          recordMint(storage, { mintTxHash, wallet: minter, nfts })
-
-          setNumToMint(0)
-          setUserClaims([])
-          setProofs([])
-          setMinActive(false)
-          setIsConfirming(true)
-          setNotice({ kind: 'info', text: 'Transaction sent. Waiting for the network to confirm your mint...' })
-
-          try {
-            const receipt = await waitForReceipt({ client, chain: ethereum, transactionHash: mintTxHash })
-
-            if (receipt.status !== 'success') {
-              removeMint(storage, mintTxHash)
-              setNotice({ kind: 'error', text: 'Your mint transaction failed on-chain, so nothing was minted. Please try again.' })
-              return
-            }
-
-            confirmMint(storage, mintTxHash)
-            setMintedNFTs(nfts)
-            setNotice(null)
-            setShowSuccessModal(true)
-            if (onMint) onMint(nfts.length)
-          } catch (error) {
-            // We could not watch the transaction; it may still confirm. The
-            // shipping page re-checks it on-chain.
-            console.error('Could not confirm mint transaction:', error)
-            setNotice({
-              kind: 'info',
-              text: 'Your transaction was sent but we could not confirm it yet. Once it confirms, go to My Collection and choose "Claim shipping".'
-            })
-          } finally {
-            setIsConfirming(false)
-          }
-        },
-        onError: (error) => {
-          console.error("Transaction failed:", error)
-          setNotice({ kind: 'error', text: 'The transaction was not sent. Nothing was charged. Please try again.' })
-        },
-      })
     } catch (error) {
       console.error("Error preparing transaction:", error)
       setNotice({ kind: 'error', text: 'We could not prepare the transaction. Please try again.' })
+      return
+    }
+
+    let mintTxHash: `0x${string}`
+    setIsPending(true)
+    try {
+      mintTxHash = (await sendOnMainnet(wallet, transaction)).transactionHash
+    } catch (error) {
+      console.error("Transaction failed:", error)
+      setNotice({ kind: 'error', text: 'The transaction was not sent. Nothing was charged. Please try again.' })
+      return
+    } finally {
+      setIsPending(false)
+    }
+
+    // From here the transaction is on its way: whatever happens next, the
+    // mint is recorded first so it can always be claimed.
+    const storage = browserStorage()
+    const nfts = claimsToMint.map(claim => ({
+      nfcId: claim.nfcId,
+      tokenUri: claim.tokenUri,
+      birthday: claim.birthday
+    }))
+
+    // Record the mint now, so shipping can be claimed later even if this
+    // tab is closed before the dialog appears.
+    recordMint(storage, { mintTxHash, wallet: minter, nfts })
+
+    setNumToMint(0)
+    setUserClaims([])
+    setProofs([])
+    setMinActive(false)
+    setIsConfirming(true)
+    setNotice({ kind: 'info', text: 'Transaction sent. Waiting for the network to confirm your mint...' })
+
+    try {
+      const receipt = await waitForReceipt({ client, chain: ethereum, transactionHash: mintTxHash })
+
+      if (receipt.status !== 'success') {
+        removeMint(storage, mintTxHash)
+        setNotice({ kind: 'error', text: 'Your mint transaction failed on-chain, so nothing was minted. Please try again.' })
+        return
+      }
+
+      confirmMint(storage, mintTxHash)
+      setMintedNFTs(nfts)
+      setNotice(null)
+      setShowSuccessModal(true)
+      if (onMint) onMint(nfts.length)
+    } catch (error) {
+      // We could not watch the transaction; it may still confirm. The
+      // shipping page re-checks it on-chain.
+      console.error('Could not confirm mint transaction:', error)
+      setNotice({
+        kind: 'info',
+        text: 'Your transaction was sent but we could not confirm it yet. Once it confirms, go to My Collection and choose "Claim shipping".'
+      })
+    } finally {
+      setIsConfirming(false)
+      refreshFunds()
     }
   }
 
@@ -330,73 +387,45 @@ export default function HeroSection({
         mintedNFTs={mintedNFTs}
       />
 
-      <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
-      {/* Animated background elements */}
-      <div className="absolute inset-0">
-        <motion.div 
-          className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_50%,theme(colors.kaiju-pink/20)_0%,transparent_50%)]"
-          animate={{ 
-            scale: [1, 1.2, 1],
-            opacity: [0.3, 0.6, 0.3]
+      {showTopUp && (
+        <TopUpDialog
+          amountEth={topUpAmountEth(shortWei)}
+          covers={shipTo ? 'your mint, shipping and network fees' : 'your mint and network fees'}
+          onClose={() => {
+            setShowTopUp(false)
+            refreshFunds()
           }}
-          transition={{ duration: 8, repeat: loopForever() }}
+          onFunded={refreshFunds}
         />
-        <motion.div 
-          className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
-          animate={{ 
-            scale: [1.2, 1, 1.2],
-            opacity: [0.4, 0.2, 0.4]
-          }}
-          transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
-        />
-      </div>
+      )}
 
-      {/* Floating particles */}
-      {[...Array(20)].map((_, i) => (
-        <motion.div
-          key={i}
-          className="absolute w-1 h-1 bg-kaiju-pink rounded-full opacity-60"
-          style={{
-            left: `${Math.random() * 100}%`,
-            top: `${Math.random() * 100}%`,
-          }}
-          animate={{
-            y: [0, -100, 0],
-            opacity: [0, 1, 0],
-            scale: [0, 1, 0]
-          }}
-          transition={{
-            duration: Math.random() * 3 + 2,
-            repeat: loopForever(),
-            delay: Math.random() * 2,
-          }}
-        />
-      ))}
+      <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
+      <HeroBackdrop particles={20} />
       
       <div className="relative z-10 max-w-7xl mx-auto px-6">
-        <div className="lg:grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-          {/* Mobile: Title and subtitle first */}
-          <div className="text-center lg:hidden mb-8">
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8 }}
-            >
-              <h1 className="text-4xl md:text-5xl xl:text-6xl font-black mb-4 tracking-tight text-white leading-tight">
-                <span className="block">CryptoKaiju</span>
-                <span className="block bg-gradient-to-r from-kaiju-pink-deep to-kaiju-purple-light bg-clip-text text-transparent">
-                  MYSTERY BOXES
-                </span>
-              </h1>
-              
-              <p className="text-lg text-white/90 mb-0 max-w-lg mx-auto font-medium">
-                4 Designs - 1 Chosen at Random on every mint.
-              </p>
-            </motion.div>
-          </div>
+        {/* One title, one box, one mint panel. The grid puts them in a single
+            column on a phone (title, box, panel) and, on a wide screen, the
+            title and panel on the left with the box beside them. */}
+        <div className="grid lg:grid-cols-2 gap-8 lg:gap-x-12 lg:gap-y-0 items-center">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8 }}
+            className="text-center lg:text-left lg:col-start-1 lg:row-start-1 lg:self-end"
+          >
+            <h1 className="text-4xl md:text-5xl xl:text-6xl font-black mb-4 tracking-tight text-white leading-tight">
+              <span className="block">CryptoKaiju</span>
+              <span className="block bg-gradient-to-r from-kaiju-pink-deep to-kaiju-purple-light bg-clip-text text-transparent">
+                MYSTERY BOXES
+              </span>
+            </h1>
 
-          {/* Mobile: Mystery Box */}
-          <div className="lg:hidden flex justify-center mb-8">
+            <p className="text-lg text-white/90 mb-0 lg:mb-8 max-w-lg mx-auto lg:mx-0 font-medium">
+              4 Designs - 1 Chosen at Random on every mint.
+            </p>
+          </motion.div>
+
+          <div className="flex justify-center lg:col-start-2 lg:row-start-1 lg:row-span-2">
             <motion.div
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -405,9 +434,9 @@ export default function HeroSection({
               className="relative"
             >
               <div className="absolute inset-0 bg-gradient-to-r from-kaiju-pink/50 to-kaiju-purple-light/50 rounded-full blur-3xl scale-110 opacity-75 animate-pulse"></div>
-              
+
               <div className="relative">
-                <MysteryBox 
+                <MysteryBox
                   mysteryDesigns={mysteryDesigns}
                   size="medium"
                   showBreakdown={true}
@@ -417,27 +446,12 @@ export default function HeroSection({
             </motion.div>
           </div>
 
-          {/* Desktop: Left column with all content */}
-          <div className="text-center lg:text-left order-1 lg:order-1">
+          <div className="text-center lg:text-left lg:col-start-1 lg:row-start-2 lg:self-start">
             <motion.div
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8 }}
             >
-              {/* Desktop: Title and subtitle */}
-              <div className="hidden lg:block">
-                <h1 className="text-4xl md:text-5xl xl:text-6xl font-black mb-4 tracking-tight text-white leading-tight">
-                  <span className="block">CryptoKaiju</span>
-                  <span className="block bg-gradient-to-r from-kaiju-pink-deep to-kaiju-purple-light bg-clip-text text-transparent">
-                    MYSTERY BOXES
-                  </span>
-                </h1>
-                
-                <p className="text-lg text-white/90 mb-8 max-w-lg mx-auto lg:mx-0 font-medium">
-                  4 Designs - 1 Chosen at Random on every mint.
-                </p>
-              </div>
-              
               {/* Enhanced mint section with reservation system */}
               <div className="space-y-4">
                 {/* Wallet Status */}
@@ -517,19 +531,62 @@ export default function HeroSection({
                       </p>
                     </div>
 
-                    {/* Cost display */}
+                    {/* What this mint needs: destination, totals, and a way to add funds */}
                     {numToMint > 0 && (
-                      <div className="bg-white/5 rounded-xl p-4 mb-4">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-white/70">Total Cost:</span>
-                          <span className="text-white font-semibold">
-                            {priceKnown ? `${totalMintCost.toFixed(3)} ETH` : 'Unavailable'}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-xs mt-1">
-                          <span className="text-white/50">Reserved NFTs:</span>
-                          <span className="text-white/70">{userClaims.length}</span>
-                        </div>
+                      <div className="mb-4 space-y-3">
+                        {account && (
+                          <div>
+                            <label htmlFor="mint-ship-to" className="block text-white/70 text-sm mb-1">
+                              Where should we send {numToMint > 1 ? 'the toys' : 'the toy'}?
+                            </label>
+                            <select
+                              id="mint-ship-to"
+                              value={shipTo ?? ''}
+                              onChange={event => chooseShipTo(event.target.value)}
+                              disabled={isPending || isConfirming}
+                              className="w-full rounded-xl bg-white/10 border border-white/20 px-3 py-2 text-white disabled:opacity-60"
+                            >
+                              <option value="" className="text-black">Decide later</option>
+                              {SHIPPING_COUNTRIES.map(country => (
+                                <option key={country.code} value={country.code} className="text-black">
+                                  {country.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        {account ? (
+                          <FundsPanel
+                            needed={needed}
+                            funds={funds}
+                            ethPriceUsd={ethPriceUsd}
+                            mintLabel={`${numToMint} mystery box${numToMint > 1 ? 'es' : ''}`}
+                            mintWei={priceKnown ? priceInWei * BigInt(numToMint) : null}
+                            shippingLabel={shipToName ? `Shipping to ${shipToName}` : undefined}
+                            shippingNote={
+                              shipTo
+                                ? 'Shipping is paid in a second step, straight after the mint, when you enter your address.'
+                                : 'Shipping is not included. Choose a destination to count it in, so one top-up covers both.'
+                            }
+                            canTopUp={walletConfigured}
+                            onTopUp={() => setShowTopUp(true)}
+                            onRefresh={refreshFunds}
+                          />
+                        ) : (
+                          <div className="bg-white/5 rounded-xl p-4">
+                            <div className="flex justify-between text-sm">
+                              <span className="text-white/70">Total Cost:</span>
+                              <span className="text-white font-semibold">
+                                {priceKnown ? `${totalMintCost.toFixed(3)} ETH` : 'Unavailable'}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-xs mt-1">
+                              <span className="text-white/50">Reserved NFTs:</span>
+                              <span className="text-white/70">{userClaims.length}</span>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -598,27 +655,6 @@ export default function HeroSection({
             </motion.div>
           </div>
           
-          {/* Desktop: Right column Mystery Box */}
-          <div className="hidden lg:flex order-2 lg:order-2 justify-center">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.8, delay: 0.2 }}
-              whileHover={{ scale: 1.05 }}
-              className="relative"
-            >
-              <div className="absolute inset-0 bg-gradient-to-r from-kaiju-pink/50 to-kaiju-purple-light/50 rounded-full blur-3xl scale-110 opacity-75 animate-pulse"></div>
-              
-              <div className="relative">
-                <MysteryBox 
-                  mysteryDesigns={mysteryDesigns}
-                  size="medium"
-                  showBreakdown={true}
-                  className="!bg-transparent"
-                />
-              </div>
-            </motion.div>
-          </div>
         </div>
         
         {/* Bottom urgency bar - Updated with blockchain data */}

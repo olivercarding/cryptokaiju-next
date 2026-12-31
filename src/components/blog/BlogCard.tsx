@@ -30,7 +30,9 @@ export default function BlogCard({ post, index }: BlogCardProps) {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
-      day: 'numeric'
+      day: 'numeric',
+      // The same day for everyone, and the same on the server as in the browser.
+      timeZone: 'UTC'
     })
   }
 

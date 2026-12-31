@@ -110,7 +110,8 @@ function tokenStructuredData(token: KaijuToken) {
   return {
     '@context': 'https://schema.org',
     '@type': 'CreativeWork',
-    '@id': url,
+    // Its own id, so it is not taken for the web page it is shown on.
+    '@id': `${url}#kaiju`,
     name: displayName(token),
     description: summary(token),
     url,

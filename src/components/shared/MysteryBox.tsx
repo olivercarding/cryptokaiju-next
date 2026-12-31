@@ -114,11 +114,15 @@ export default function MysteryBox({
 
   // Glow animation every 10 seconds
   useEffect(() => {
+    let glowOff: ReturnType<typeof setTimeout> | undefined
     const interval = setInterval(() => {
       setIsGlowing(true)
-      setTimeout(() => setIsGlowing(false), 2000) // 2s glow duration
+      glowOff = setTimeout(() => setIsGlowing(false), 2000) // 2s glow duration
     }, 10000)
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+      clearTimeout(glowOff)
+    }
   }, [])
 
   useEffect(() => {

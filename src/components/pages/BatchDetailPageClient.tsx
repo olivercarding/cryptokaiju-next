@@ -58,9 +58,11 @@ const formatDiscoveryDate = (input: string | Date) => {
   const normalized = typeof input === 'string' ? raw.replace(/\./g, '-').split('T')[0] : raw
   const d = new Date(normalized)
   if (isNaN(d.getTime())) return String(input)
-  const day = withOrdinal(d.getDate())
-  const month = d.toLocaleString('en-GB', { month: 'long' })
-  const year = d.getFullYear()
+  // Read in UTC: a date such as 2018-11-03 is midnight UTC, which is still the
+  // day before in the Americas, and the server and browser must agree.
+  const day = withOrdinal(d.getUTCDate())
+  const month = d.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })
+  const year = d.getUTCFullYear()
   return `${day} ${month} ${year}`
 }
 
@@ -76,7 +78,9 @@ const richTextOptions: any = {
     [BLOCKS.PARAGRAPH]: (_node: any, children: ReactNode) => (
       <p className="text-kaiju-navy/80 leading-7">{children}</p>
     ),
-    [BLOCKS.HEADING_1]: (_n: any, c: ReactNode) => <h1 className="text-3xl font-bold text-kaiju-navy mb-6 mt-8">{c}</h1>,
+    // The batch name is the page's one main heading, so a "Heading 1" typed
+    // in the CMS is shown at the same size but as a second-level heading.
+    [BLOCKS.HEADING_1]: (_n: any, c: ReactNode) => <h2 className="text-3xl font-bold text-kaiju-navy mb-6 mt-8">{c}</h2>,
     [BLOCKS.HEADING_2]: (_n: any, c: ReactNode) => <h2 className="text-2xl font-bold text-kaiju-navy mb-4 mt-6">{c}</h2>,
     [BLOCKS.HEADING_3]: (_n: any, c: ReactNode) => <h3 className="text-xl font-semibold text-kaiju-navy mb-3 mt-4">{c}</h3>,
     [BLOCKS.UL_LIST]: (_n: any, c: ReactNode) => (

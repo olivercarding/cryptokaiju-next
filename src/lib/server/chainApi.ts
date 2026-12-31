@@ -1,8 +1,9 @@
 // src/lib/server/chainApi.ts
 // What a browser may ask this site to read from Ethereum, and how the answers
 // are shaped. Nothing is forwarded as given: the only things that can be run
-// are read calls against the two CryptoKaiju contracts and the lookup of one
-// transaction receipt. Server only.
+// are read calls against the two CryptoKaiju contracts, the lookup of one
+// transaction receipt, and the ETH balance of one address with the current
+// gas price (so a buyer can be told what their wallet is short of). Server only.
 
 import {
   READ_TARGETS,
@@ -28,13 +29,20 @@ const HASH_PATTERN = /^0x[0-9a-f]{64}$/i
 export type ChainReadRequest =
   | { type: 'calls'; target: ReadTarget; calls: string[] }
   | { type: 'receipt'; hash: string }
+  | { type: 'funds'; address: string }
 
-export type ChainReadAnswer = { results: Array<string | null> } | { receipt: ReceiptLike | null }
+/** A wallet's ETH balance and the current gas price, both in wei as decimal strings. */
+export interface FundsAnswer {
+  balanceWei: string
+  gasPriceWei: string
+}
+
+export type ChainReadAnswer = { results: Array<string | null> } | { receipt: ReceiptLike | null } | FundsAnswer
 
 /** The request, or null when it is not one this site answers. */
 export function parseChainReadRequest(body: unknown): ChainReadRequest | null {
   if (!body || typeof body !== 'object') return null
-  const { type, target, calls, hash } = body as Record<string, unknown>
+  const { type, target, calls, hash, address } = body as Record<string, unknown>
 
   if (type === 'calls') {
     if (!isReadTarget(target) || !Array.isArray(calls)) return null
@@ -46,6 +54,10 @@ export function parseChainReadRequest(body: unknown): ChainReadRequest | null {
     if (typeof hash !== 'string' || !HASH_PATTERN.test(hash)) return null
     return { type, hash: hash.toLowerCase() }
   }
+  if (type === 'funds') {
+    if (typeof address !== 'string' || !isAddress(address)) return null
+    return { type, address: address.toLowerCase() }
+  }
   return null
 }
 
@@ -56,10 +68,30 @@ function addressOf(target: ReadTarget): string {
   return address
 }
 
+/** A JSON-RPC quantity ("0x1a2b") as a decimal string, or null when it is not one. */
+export function quantityToDecimal(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^0x(0|[1-9a-f][0-9a-f]{0,63})$/i.test(value)) return null
+  return BigInt(value).toString()
+}
+
 /** Runs a parsed request. Throws RpcUnavailableError when the chain could not be read. */
 export async function runChainRead(request: ChainReadRequest, fetchImpl?: RpcFetch): Promise<ChainReadAnswer> {
   if (request.type === 'calls') {
     return { results: await ethCallMany(addressOf(request.target), request.calls, fetchImpl) }
+  }
+
+  if (request.type === 'funds') {
+    const [balance, gasPrice] = await Promise.all([
+      rpcCall<unknown>('eth_getBalance', [request.address, 'latest'], fetchImpl),
+      rpcCall<unknown>('eth_gasPrice', [], fetchImpl),
+    ])
+    const balanceWei = quantityToDecimal(balance.result)
+    const gasPriceWei = quantityToDecimal(gasPrice.result)
+    // A node that answers with something else has not answered.
+    if (balanceWei === null || gasPriceWei === null || gasPriceWei === '0') {
+      throw new RpcUnavailableError('Unexpected balance or gas price from the chain')
+    }
+    return { balanceWei, gasPriceWei }
   }
 
   const { result } = await rpcCall<unknown>('eth_getTransactionReceipt', [request.hash], fetchImpl)

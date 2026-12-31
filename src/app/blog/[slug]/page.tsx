@@ -62,7 +62,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
+      // The same day for everyone, and the same on the server as in the browser.
+      timeZone: 'UTC'
     })
   }
 

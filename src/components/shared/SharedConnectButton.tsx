@@ -3,6 +3,7 @@
 
 import { ConnectButton, type ConnectButtonProps } from 'thirdweb/react'
 import { thirdwebClient } from '@/lib/thirdweb'
+import { APP_METADATA, WALLETS } from '@/lib/wallets'
 
 interface SharedConnectButtonProps {
   className?: string
@@ -48,17 +49,14 @@ export default function SharedConnectButton({
       welcomeScreen: {
         title: 'Welcome to CryptoKaiju',
         subtitle:
-          'Connect your wallet to mint mystery boxes and view your collection',
+          'Sign in with email or connect a wallet to mint mystery boxes and view your collection',
       },
     },
 
-    appMetadata: {
-      name: 'CryptoKaiju',
-      description: 'Collectible NFTs Linked to Toys',
-      url: 'https://cryptokaiju.io',
-      // Shown inside wallet apps, so it has to be a full address.
-      logoUrl: 'https://cryptokaiju.io/images/cryptokaiju-logo.png',
-    },
+    appMetadata: APP_METADATA,
+    // Stated here, not left to the library's defaults: a wallet made by
+    // signing in with email or a social account first, then wallet apps.
+    wallets: WALLETS,
 
     // Extra styling only for the inline button
     connectButton:

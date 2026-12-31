@@ -1,5 +1,7 @@
 // src/lib/structured-data.ts
 import { jsonForScript } from '@/lib/safeUrl'
+import { howItWorksSteps } from '@/content/home'
+import { CONTACT_EMAIL, DISCORD_URL, FOUNDED_YEAR, INSTAGRAM_URL, OPENSEA_COLLECTION_URL, X_URL } from '@/content/site'
 
 interface JsonLdSchema {
   '@context': string
@@ -8,7 +10,7 @@ interface JsonLdSchema {
 }
 
 // Helper function to create JSON-LD script content
-export function createJsonLd(schema: JsonLdSchema): { __html: string } {
+export function createJsonLd(schema: object): { __html: string } {
   // Escaped so that text from the CMS or token metadata cannot end the
   // script element it is placed in.
   return {
@@ -25,7 +27,7 @@ export const organizationSchema: JsonLdSchema = {
   url: 'https://cryptokaiju.io',
   logo: 'https://cryptokaiju.io/images/cryptokaiju-logo.png',
   description: 'World\'s first connected collectibles combining physical toys with NFTs. Each CryptoKaiju features NFC authentication linking your physical collectible to blockchain ownership.',
-  foundingDate: '2018',
+  foundingDate: String(FOUNDED_YEAR),
   founder: {
     '@type': 'Person',
     name: 'Oliver Carding'
@@ -33,14 +35,9 @@ export const organizationSchema: JsonLdSchema = {
   contactPoint: {
     '@type': 'ContactPoint',
     contactType: 'customer service',
-    email: 'info@cryptokaiju.io'
+    email: CONTACT_EMAIL
   },
-  sameAs: [
-    'https://x.com/CryptoKaijuIO',
-    'https://www.instagram.com/cryptokaiju/',
-    'https://discord.gg/yMZtRgTps8',
-    'https://opensea.io/collection/cryptokaiju'
-  ],
+  sameAs: [X_URL, INSTAGRAM_URL, DISCORD_URL, OPENSEA_COLLECTION_URL],
   keywords: [
     'Physical NFTs',
     'Connected Collectibles', 
@@ -110,7 +107,7 @@ export const collectionSchema: JsonLdSchema = {
     '@type': 'Organization',
     name: 'CryptoKaiju'
   },
-  dateCreated: '2018',
+  dateCreated: String(FOUNDED_YEAR),
   genre: ['Digital Art', 'Collectibles', 'NFT', 'Physical NFTs'],
   keywords: [
     'Physical NFTs',
@@ -119,59 +116,23 @@ export const collectionSchema: JsonLdSchema = {
     'Blockchain Toys',
     'Ethereum NFTs'
   ],
-  mainEntity: {
-    '@type': 'ItemList',
-    name: 'CryptoKaiju Collection',
-    numberOfItems: '2800+',
-    itemListElement: [
-      {
-        '@type': 'CreativeWork',
-        name: 'Genesis Kaiju',
-        description: 'The first CryptoKaiju design featuring dinosaur costume'
-      },
-      {
-        '@type': 'CreativeWork', 
-        name: 'Uri Ghost Kaiju',
-        description: 'Phosphorescent Kaiju that glows in the dark'
-      }
-    ]
-  }
+  // No item count here: the number of Kaiju changes with every mint, and the
+  // live figure is on the page itself.
 }
 
-// How-To Schema for the minting process
+// How-To data for the minting process, built from the same three steps the
+// home page shows, with the still frame of each step's animation. It says
+// nothing the page does not say.
 export const howToSchema: JsonLdSchema = {
   '@context': 'https://schema.org',
   '@type': 'HowTo',
-  name: 'How to Mint CryptoKaiju NFTs',
-  description: 'Step-by-step guide to minting CryptoKaiju connected collectibles',
-  image: 'https://cryptokaiju.io/images/how-to-mint.jpg',
-  supply: [
-    'Ethereum wallet (MetaMask recommended)',
-    'ETH for minting and gas fees'
-  ],
-  tool: [
-    'Web3 wallet',
-    'Internet connection'
-  ],
-  step: [
-    {
-      '@type': 'HowToStep',
-      name: 'Connect Wallet',
-      text: 'Connect your Ethereum wallet to the CryptoKaiju website',
-      image: 'https://cryptokaiju.io/images/step-1-connect.jpg'
-    },
-    {
-      '@type': 'HowToStep', 
-      name: 'Open Mystery Box',
-      text: 'Mint your mystery box to reveal which design you received',
-      image: 'https://cryptokaiju.io/images/step-2-mint.jpg'
-    },
-    {
-      '@type': 'HowToStep',
-      name: 'Claim Physical Collectible', 
-      text: 'Enter shipping details to receive your NFC-chipped physical toy',
-      image: 'https://cryptokaiju.io/images/step-3-claim.jpg'
-    }
-  ],
-  totalTime: 'PT10M'
+  name: 'How to mint a CryptoKaiju mystery box',
+  description: 'The steps to mint a CryptoKaiju mystery box and receive the physical collectible.',
+  step: howItWorksSteps.map((step, index) => ({
+    '@type': 'HowToStep',
+    position: index + 1,
+    name: step.title,
+    text: step.description,
+    image: `https://cryptokaiju.io${step.video.poster}`,
+  })),
 }

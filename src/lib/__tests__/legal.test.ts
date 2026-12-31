@@ -1,3 +1,4 @@
+import { SHIP_TO_KEY } from '@/lib/shipTo'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -41,11 +42,18 @@ describe('the privacy policy names every service the code sends data to', () => 
     expect(named).toContain(name)
   })
 
-  it('no longer names payment processors the site does not use', () => {
+  it('names the card providers of the "Add funds" window, and no payment processor the site does not use', () => {
+    // Buying ETH by card is offered through thirdweb's purchase window; its
+    // documentation lists these three providers.
+    expect(allSource.some(file => /<BuyWidget\b/.test(file.text))).toBe(true)
+    for (const provider of ['Coinbase', 'Stripe', 'Transak']) expect(named).toContain(provider)
+
     const legalPages = allSource.filter(file => /app\/(privacy|terms)\/page\.tsx$/.test(file.path))
     expect(legalPages).toHaveLength(2)
     for (const page of legalPages) {
-      expect(page.text).not.toMatch(/Stripe|PayPal/)
+      expect(page.text).not.toMatch(/PayPal/)
+      // The site itself still takes no card payment.
+      expect(page.text).not.toMatch(/we accept (credit|debit) cards/i)
     }
   })
 
@@ -64,6 +72,7 @@ describe('browser storage', () => {
       [CONSENT_STORAGE_KEY, 'Your cookie choice'],
       [CLAIMS_STORAGE_KEY, 'Order in progress'],
       ['kaiju_simple_cache', 'Kaiju data'],
+      [SHIP_TO_KEY, 'Delivery destination'],
     ]
     for (const [key, row] of keys) {
       expect(allSource.some(file => file.text.includes(key))).toBe(true)

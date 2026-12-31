@@ -11,10 +11,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { CheckCircle, Package, ArrowRight, Wallet, MapPin, AlertCircle, Search } from 'lucide-react'
-import { useActiveAccount, useActiveWalletConnectionStatus, useSendTransaction } from 'thirdweb/react'
+import { useActiveAccount, useActiveWallet, useActiveWalletConnectionStatus } from 'thirdweb/react'
 import { prepareTransaction, toWei } from 'thirdweb'
 import { ethereum } from 'thirdweb/chains'
 import { thirdwebClient } from '@/lib/thirdweb'
+import dynamic from 'next/dynamic'
+import FundsPanel from '@/components/checkout/FundsPanel'
+import { fundsNeeded, shortfallWei, topUpAmountEth } from '@/lib/checkout'
+import { useEthPrice } from '@/lib/hooks/useEthPrice'
+import { useWalletFunds } from '@/lib/hooks/useWalletFunds'
+import { sendOnMainnet } from '@/lib/sendOnMainnet'
+import { readShipTo } from '@/lib/shipTo'
 import { readCalls, readReceipt } from '@/lib/chainRead'
 import { decodeTokenDetails, tokenDetailsCall } from '@/lib/kaijuAbi'
 import { WALLET_UNAVAILABLE_MESSAGE, walletConfigured } from '@/lib/walletConfig'
@@ -44,7 +51,8 @@ import {
 import { findMintedTokenIds, MINT_LOOKUP_MESSAGES, tokenUriToIpfsPath } from '@/lib/mintLookup'
 
 const SUPPORT_URL = 'https://discord.gg/yMZtRgTps8'
-const ETH_PRICE_URL = 'https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd'
+// The window for adding funds is fetched only when someone opens it.
+const TopUpDialog = dynamic(() => import('@/components/checkout/TopUpDialog'), { ssr: false })
 
 // How long to keep asking the server to save an order while the payment
 // transaction is still being confirmed on the network.
@@ -60,7 +68,6 @@ interface Payment {
   sentAt: number
 }
 
-type PriceState = { status: 'loading' } | { status: 'ready'; usd: number } | { status: 'failed' }
 
 const inputClass =
   'w-full p-3 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:border-kaiju-pink focus:outline-none'
@@ -121,7 +128,10 @@ export default function SuccessPage() {
   // True while a wallet connected on an earlier visit is being restored.
   const reconnecting = useActiveWalletConnectionStatus() === 'connecting'
   const wallet = account?.address ? account.address.toLowerCase() : null
-  const { mutate: sendTransaction, isPending } = useSendTransaction()
+  const activeWallet = useActiveWallet()
+  // True from the press of "Pay" until the wallet has sent the payment.
+  const [isPending, setIsPending] = useState(false)
+  const [showTopUp, setShowTopUp] = useState(false)
 
   const [hydrated, setHydrated] = useState(false)
   const [claims, setClaims] = useState<MintClaim[]>([])
@@ -135,7 +145,6 @@ export default function SuccessPage() {
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<ShippingFormErrors>({})
   const [saveStatus, setSaveStatus] = useState<string | null>(null)
-  const [price, setPrice] = useState<PriceState>({ status: 'loading' })
   const [lookupHash, setLookupHash] = useState('')
   const [lookupBusy, setLookupBusy] = useState(false)
   const [lookupError, setLookupError] = useState<string | null>(null)
@@ -161,6 +170,9 @@ export default function SuccessPage() {
     refreshClaims()
     if (!wallet) return
     const draft = getDraft(browserStorage(), wallet)
+    // The destination picked before the mint, unless a started order says otherwise.
+    const shipTo = readShipTo(browserStorage())
+    if (!draft && shipTo) setFormData(previous => ({ ...previous, country: shipTo }))
     if (draft) {
       setFormData({ ...EMPTY_SHIPPING_INFO, ...draft.form })
       if (draft.payment) {
@@ -241,21 +253,8 @@ export default function SuccessPage() {
 
   /* --------------------------------- price --------------------------------- */
 
-  const loadPrice = useCallback(async () => {
-    setPrice({ status: 'loading' })
-    try {
-      const response = await fetch(ETH_PRICE_URL, { signal: AbortSignal.timeout(10000) })
-      const data = await response.json()
-      const usd = data?.ethereum?.usd
-      if (!response.ok || typeof usd !== 'number' || !(usd > 0)) throw new Error('No price')
-      setPrice({ status: 'ready', usd })
-    } catch {
-      // Do not guess a price: payment stays disabled until one loads.
-      setPrice({ status: 'failed' })
-    }
-  }, [])
-
-  useEffect(() => { loadPrice() }, [loadPrice])
+  // Never guessed: payment stays disabled until a price loads.
+  const { price, reload: loadPrice } = useEthPrice()
 
   const rate = getShippingRateUSD(formData.country)
   const itemCount = orderNfts.length
@@ -263,6 +262,21 @@ export default function SuccessPage() {
   // Rounded up to the next millionth of an ETH so rounding never underpays.
   const totalCostETH = price.status === 'ready' ? Math.ceil((totalCostUSD / price.usd) * 1e6) / 1e6 : null
   const perItemETH = price.status === 'ready' ? rate.priceUSD / price.usd : null
+
+  // Whether the wallet can cover the payment and its network fee. Only looked
+  // at on the payment step, before a payment has been sent.
+  const checkingFunds = currentStep === 2 && !payment && itemCount > 0
+  const { funds, refresh: refreshFunds } = useWalletFunds(wallet, checkingFunds)
+  const needed = checkingFunds
+    ? fundsNeeded({
+        boxes: 0,
+        mintPriceWei: null,
+        shippingUsd: totalCostUSD,
+        ethPriceUsd: price.status === 'ready' ? price.usd : null,
+        gasPriceWei: funds.status === 'ready' ? funds.gasPriceWei : null,
+      })
+    : null
+  const shortWei = needed && funds.status === 'ready' ? shortfallWei(needed.totalWei, funds.balanceWei) : BigInt(0)
   const countryLabel =
     formData.country === 'OTHER' && formData.countryName.trim()
       ? formData.countryName.trim()
@@ -395,6 +409,15 @@ export default function SuccessPage() {
       return
     }
 
+    // A wallet holding less than the payment cannot send it: offer to add
+    // funds instead of sending something that fails.
+    const amountWei = toWei(totalCostETH.toFixed(6))
+    if (funds.status === 'ready' && funds.balanceWei < amountWei) {
+      setError('Your wallet does not hold enough ETH for the shipping payment yet. Add funds, then press Pay again. You have not been charged.')
+      setShowTopUp(true)
+      return
+    }
+
     setIsSubmitting(true)
     setError(null)
     const payer = wallet
@@ -402,6 +425,7 @@ export default function SuccessPage() {
     const nfcIds = nfts.map(nft => nft.nfcId)
     const form = formData
 
+    let paid: Payment
     try {
       // Before taking payment: can the order be saved, and is it a duplicate?
       setSaveStatus('Checking your order...')
@@ -429,33 +453,40 @@ export default function SuccessPage() {
 
       const transaction = prepareTransaction({
         to: PAYMENT_ADDRESS,
-        value: toWei(totalCostETH.toFixed(6)),
+        value: amountWei,
         chain: ethereum,
         client,
       })
 
-      sendTransaction(transaction, {
-        onSuccess: async (result) => {
-          const paid: Payment = { txHash: result.transactionHash, from: payer, nfcIds, sentAt: Date.now() }
-          // Store the payment before anything else, so it survives a reload.
-          saveDraft(browserStorage(), { wallet: payer, form, payment: paid })
-          resumedFor.current = paid.txHash
-          setPayment(paid)
-          setSaveStatus('Payment sent. Saving your order...')
-          await submitOrder(paid, form, nfts)
-        },
-        onError: (err) => {
-          console.error('Shipping payment failed:', err)
-          setError('The payment was not sent, so nothing was charged. Please try again.')
-          setIsSubmitting(false)
-        },
-      })
+      let txHash: string
+      setIsPending(true)
+      try {
+        txHash = (await sendOnMainnet(activeWallet, transaction)).transactionHash
+      } catch (err) {
+        console.error('Shipping payment failed:', err)
+        setError('The payment was not sent, so nothing was charged. Please try again.')
+        setIsSubmitting(false)
+        return
+      } finally {
+        setIsPending(false)
+      }
+      paid = { txHash, from: payer, nfcIds, sentAt: Date.now() }
     } catch (err) {
       console.error('Error preparing shipping payment:', err)
       setSaveStatus(null)
       setError('We could not start the payment. You have not been charged. Please try again.')
       setIsSubmitting(false)
+      return
     }
+
+    // The payment is on its way. Store it before anything else, so it
+    // survives a reload, then save the order. Nothing below may report
+    // "not charged".
+    saveDraft(browserStorage(), { wallet: payer, form, payment: paid })
+    resumedFor.current = paid.txHash
+    setPayment(paid)
+    setSaveStatus('Payment sent. Saving your order...')
+    await submitOrder(paid, form, nfts)
   }
 
   /* ------------------------- find a mint on-chain --------------------------- */
@@ -746,7 +777,7 @@ export default function SuccessPage() {
                 <div className="flex justify-between font-bold text-lg border-t border-white/20 pt-2">
                   <span>Total</span>
                   <div className="text-right">
-                    <div>{totalCostETH !== null ? `Ξ${totalCostETH.toFixed(6)}` : price.status === 'loading' ? 'Loading...' : 'Unavailable'}</div>
+                    <div>{totalCostETH !== null ? `Ξ${totalCostETH.toFixed(6)}` : price.status === 'failed' ? 'Unavailable' : 'Loading...'}</div>
                     <div className="text-sm text-white/60">${totalCostUSD.toFixed(2)} USD</div>
                   </div>
                 </div>
@@ -888,6 +919,32 @@ export default function SuccessPage() {
                     <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4 mb-6 text-sm text-blue-200">
                       Your shipping payment is sent from your wallet as ETH. The amount is ${totalCostUSD.toFixed(2)} at the current ETH price.
                     </div>
+                  )}
+
+                  {checkingFunds && (
+                    <div className="mb-6">
+                      <FundsPanel
+                        needed={needed}
+                        funds={funds}
+                        ethPriceUsd={price.status === 'ready' ? price.usd : null}
+                        shippingLabel={`Shipping to ${countryLabel}`}
+                        canTopUp={!!thirdwebClient}
+                        onTopUp={() => setShowTopUp(true)}
+                        onRefresh={refreshFunds}
+                      />
+                    </div>
+                  )}
+
+                  {showTopUp && (
+                    <TopUpDialog
+                      amountEth={topUpAmountEth(shortWei)}
+                      covers="shipping and network fees"
+                      onClose={() => {
+                        setShowTopUp(false)
+                        refreshFunds()
+                      }}
+                      onFunded={refreshFunds}
+                    />
                   )}
 
                   {saveStatus && (

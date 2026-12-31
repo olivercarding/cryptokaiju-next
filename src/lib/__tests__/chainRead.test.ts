@@ -181,3 +181,48 @@ describe('readStats', () => {
     await expect(readStats()).rejects.toMatchObject(UNAVAILABLE)
   })
 })
+
+describe('readFunds', () => {
+  const ADDRESS = '0x' + 'ab'.repeat(20)
+
+  it('returns the balance and gas price this site sends', async () => {
+    site = init => {
+      expect(JSON.parse(String(init?.body))).toEqual({ type: 'funds', address: ADDRESS })
+      return json({ balanceWei: '10000000000000000', gasPriceWei: '1000000000' })
+    }
+    const { readFunds } = await load()
+    expect(await readFunds(ADDRESS)).toEqual({ balanceWei: BigInt('10000000000000000'), gasPriceWei: BigInt('1000000000') })
+    expect(to(PROVIDER)).toHaveLength(0)
+  })
+
+  it('keeps an empty wallet as zero', async () => {
+    site = () => json({ balanceWei: '0', gasPriceWei: '7' })
+    const { readFunds } = await load()
+    expect((await readFunds(ADDRESS)).balanceWei).toBe(BigInt(0))
+  })
+
+  it.each([
+    ['a balance that is not a whole number', { balanceWei: '0.5', gasPriceWei: '1' }],
+    ['a negative balance', { balanceWei: '-1', gasPriceWei: '1' }],
+    ['a gas price of zero', { balanceWei: '5', gasPriceWei: '0' }],
+    ['a missing field', { balanceWei: '5' }],
+  ])('does not use %s from this site: it reads through the provider instead', async (_name, body) => {
+    site = () => json(body)
+    provider = init => rpcResult(JSON.parse(String(init?.body)).method === 'eth_getBalance' ? '0x64' : '0x2')
+    const { readFunds } = await load()
+    expect(await readFunds(ADDRESS)).toEqual({ balanceWei: BigInt(100), gasPriceWei: BigInt(2) })
+  })
+
+  it('fails, with no balance, when nothing can be read', async () => {
+    site = () => json({}, 503)
+    provider = () => json({}, 500)
+    const { readFunds } = await load()
+    await expect(readFunds(ADDRESS)).rejects.toMatchObject(UNAVAILABLE)
+  })
+
+  it('works without a wallet client ID', async () => {
+    site = () => json({ balanceWei: '1', gasPriceWei: '1' })
+    const { readFunds } = await load('')
+    expect(await readFunds(ADDRESS)).toEqual({ balanceWei: BigInt(1), gasPriceWei: BigInt(1) })
+  })
+})

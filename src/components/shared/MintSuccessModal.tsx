@@ -9,6 +9,7 @@ import { browserStorage, updateClaimNfts } from '@/lib/shippingClaims'
 import { tokenUriToIpfsPath } from '@/lib/mintLookup'
 import { loopForever, prefersReducedMotion } from '@/lib/motion'
 import { useDialog } from '@/lib/hooks/useDialog'
+import { makeParticles, type Particle } from '@/lib/particles'
 
 interface NFTMetadata {
   name: string
@@ -42,6 +43,13 @@ export default function MintSuccessModal({
   const [nftsWithMetadata, setNftsWithMetadata] = useState<MintedNFT[]>([])
   const [isLoadingMetadata, setIsLoadingMetadata] = useState(true)
   const [currentNFTIndex, setCurrentNFTIndex] = useState(0)
+  // Chosen once each time the window opens, so the dots do not jump about
+  // whenever something else on the page changes.
+  const [celebration, setCelebration] = useState<Particle[]>([])
+
+  useEffect(() => {
+    setCelebration(isOpen && !prefersReducedMotion() ? makeParticles(15) : [])
+  }, [isOpen])
 
   // Fetch NFT metadata from IPFS
   useEffect(() => {
@@ -354,15 +362,12 @@ export default function MintSuccessModal({
             </motion.div>
 
             {/* Celebration particles */}
-            {[...Array(15)].map((_, i) => (
+            {celebration.map((dot, i) => (
               <motion.div
                 key={i}
                 aria-hidden="true"
                 className="pointer-events-none absolute w-2 h-2 bg-kaiju-pink rounded-full"
-                style={{
-                  left: `${Math.random() * 100}%`,
-                  top: `${Math.random() * 100}%`,
-                }}
+                style={{ left: dot.left, top: dot.top }}
                 initial={{ scale: 0, opacity: 0 }}
                 animate={{
                   scale: [0, 1, 0],
@@ -372,9 +377,9 @@ export default function MintSuccessModal({
                 }}
                 transition={{
                   duration: 3,
-                  delay: Math.random() * 2,
+                  delay: dot.delay,
                   repeat: loopForever(),
-                  repeatDelay: Math.random() * 5
+                  repeatDelay: dot.pause
                 }}
               />
             ))}

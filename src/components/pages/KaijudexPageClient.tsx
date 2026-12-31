@@ -8,7 +8,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import Header from '@/components/layout/Header'
 import { type LocalKaijuBatch } from '@/lib/contentful'
-import { loopForever } from '@/lib/motion'
+import HeroBackdrop from '@/components/shared/HeroBackdrop'
 
 interface KaijudexPageClientProps {
   initialBatches: LocalKaijuBatch[]
@@ -137,7 +137,10 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
               aria-hidden={isFlipped}
               style={{
                 transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
-                backfaceVisibility: 'hidden'
+                backfaceVisibility: 'hidden',
+                // The side facing away is not drawn at all. Hiding its back face is
+                // not enough: browsers still paint blurred labels inside it, mirrored.
+                visibility: isFlipped ? 'hidden' : 'visible'
               }}
               transition={{ duration: 0.6, ease: "easeInOut" }}
             >
@@ -171,7 +174,10 @@ const CharacterPolaroidCard = ({ batch, index }: { batch: LocalKaijuBatch; index
                 aria-hidden={!isFlipped}
                 style={{
                   transform: isFlipped ? 'rotateY(0deg)' : 'rotateY(-180deg)',
-                  backfaceVisibility: 'hidden'
+                  backfaceVisibility: 'hidden',
+                  // The side facing away is not drawn at all. Hiding its back face is
+                  // not enough: browsers still paint blurred labels inside it, mirrored.
+                  visibility: isFlipped ? 'visible' : 'hidden'
                 }}
                 transition={{ duration: 0.6, ease: "easeInOut" }}
               >
@@ -421,47 +427,7 @@ export default function KaijudexPageClient({ initialBatches, initialStats }: Kai
       <main id="main-content" tabIndex={-1} className="text-kaiju-navy overflow-x-hidden">
         {/* RESTORED: Hero Section with original particle effects */}
         <section className="relative bg-gradient-to-br from-kaiju-navy via-kaiju-purple-dark to-kaiju-navy overflow-hidden pt-32 lg:pt-40 pb-16 lg:pb-20">
-          {/* RESTORED: Animated background elements */}
-          <div className="absolute inset-0">
-            <motion.div 
-              className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_50%,theme(colors.kaiju-pink/20)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1, 1.2, 1],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ duration: 8, repeat: loopForever() }}
-            />
-            <motion.div 
-              className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_30%,theme(colors.kaiju-purple-light/30)_0%,transparent_50%)]"
-              animate={{ 
-                scale: [1.2, 1, 1.2],
-                opacity: [0.4, 0.2, 0.4]
-              }}
-              transition={{ duration: 10, repeat: loopForever(), delay: 2 }}
-            />
-          </div>
-
-          {/* RESTORED: Floating particles */}
-          {[...Array(15)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute w-1 h-1 bg-kaiju-pink rounded-full opacity-60"
-              style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-              }}
-              animate={{
-                y: [0, -100, 0],
-                opacity: [0, 1, 0],
-                scale: [0, 1, 0]
-              }}
-              transition={{
-                duration: Math.random() * 3 + 2,
-                repeat: loopForever(),
-                delay: Math.random() * 2,
-              }}
-            />
-          ))}
+          <HeroBackdrop />
           
           <div className="relative z-10 max-w-7xl mx-auto px-6 text-center">
             <motion.div

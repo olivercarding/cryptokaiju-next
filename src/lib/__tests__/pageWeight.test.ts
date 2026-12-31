@@ -24,7 +24,8 @@ const read = (relative: string) => readFileSync(path.join(ROOT, relative), 'utf8
 const size = (publicPath: string) => statSync(path.join(PUBLIC, publicPath)).size
 
 describe('home page media', () => {
-  const home = read('src/components/pages/HomePageClient.tsx')
+  // The home page's steps and designs are written in one content file.
+  const home = read('src/content/home.ts')
   const media = [...home.matchAll(/["'](\/(?:images|videos)\/[^"']+)["']/g)].map(match => match[1])
 
   it('lists the media the home page uses', () => {

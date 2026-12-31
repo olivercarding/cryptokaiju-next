@@ -134,3 +134,41 @@ describe('readChainStats', () => {
     await expect(readChainStats(down)).rejects.toBeInstanceOf(RpcUnavailableError)
   })
 })
+
+describe('wallet funds', () => {
+  const ADDRESS = '0x' + 'Ab'.repeat(20)
+
+  it('accepts an address and nothing else', () => {
+    expect(parseChainReadRequest({ type: 'funds', address: ADDRESS })).toEqual({ type: 'funds', address: ADDRESS.toLowerCase() })
+    for (const address of [undefined, '', '0x1234', 'vitalik.eth', ADDRESS + '00', 42, [ADDRESS]]) {
+      expect(parseChainReadRequest({ type: 'funds', address })).toBeNull()
+    }
+  })
+
+  it('reads the balance and the gas price, and nothing else', async () => {
+    const { fetchImpl, requests } = node(request => (request.method === 'eth_getBalance' ? '0x2386f26fc10000' : '0x3b9aca00'))
+    expect(await runChainRead({ type: 'funds', address: ADDRESS.toLowerCase() }, fetchImpl)).toEqual({
+      balanceWei: '10000000000000000',
+      gasPriceWei: '1000000000',
+    })
+    expect(requests.map(request => request.method).sort()).toEqual(['eth_gasPrice', 'eth_getBalance'])
+    expect(requests.find(request => request.method === 'eth_getBalance')!.params).toEqual([ADDRESS.toLowerCase(), 'latest'])
+  })
+
+  it('reports an empty wallet as zero, not as unknown', async () => {
+    const { fetchImpl } = node(request => (request.method === 'eth_getBalance' ? '0x0' : '0x1'))
+    expect(await runChainRead({ type: 'funds', address: ADDRESS.toLowerCase() }, fetchImpl)).toEqual({ balanceWei: '0', gasPriceWei: '1' })
+  })
+
+  it.each([
+    ['a balance that is not a number', (r: RpcRequest) => (r.method === 'eth_getBalance' ? 'lots' : '0x1')],
+    ['a gas price of zero', (r: RpcRequest) => (r.method === 'eth_getBalance' ? '0x5' : '0x0')],
+    ['a missing gas price', (r: RpcRequest) => (r.method === 'eth_getBalance' ? '0x5' : null)],
+  ])('gives no answer for %s', async (_name, answer) => {
+    await expect(runChainRead({ type: 'funds', address: ADDRESS.toLowerCase() }, node(answer).fetchImpl)).rejects.toBeInstanceOf(RpcUnavailableError)
+  })
+
+  it('gives no answer when the chain cannot be reached', async () => {
+    await expect(runChainRead({ type: 'funds', address: ADDRESS.toLowerCase() }, down)).rejects.toBeInstanceOf(RpcUnavailableError)
+  })
+})

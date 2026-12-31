@@ -63,9 +63,14 @@ export interface SearchResult {
 type Metadata = NonNullable<KaijuNFT['ipfsData']>
 
 const PRIMARY_IPFS_GATEWAY = 'https://cryptokaiju.mypinata.cloud/ipfs'
-const FALLBACK_IPFS_GATEWAYS = ['https://gateway.pinata.cloud/ipfs', 'https://ipfs.io/ipfs']
 
-const TIMEOUT_MS = { ipfsPrimary: 5_000, ipfsFallback: 8_000, openSea: 10_000 }
+// The project's gateway answers in under a second when it has a file, and
+// takes about ten seconds to say it does not. So it gets a short wait, and
+// this site's proxy (which asks the other gateways from the server) is
+// started alongside it when it is slow, instead of after it has given up.
+const TIMEOUT_MS = { ipfsPrimary: 4_000, ipfsProxy: 11_000, otherHost: 5_000, openSea: 10_000 }
+/** How long the project's gateway may take before the proxy is asked as well. */
+const PROXY_HEAD_START_MS = 1_200
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const KEEP_MS = {
@@ -74,10 +79,40 @@ const KEEP_MS = {
   metadataPrimary: 24 * HOUR,
   metadataFallback: 6 * HOUR,
   metadataProxy: HOUR,
+  // A file no source could serve is not asked for again for a while, so a
+  // reload does not wait on it a second time.
+  metadataMissing: 10 * MINUTE,
   openSea: HOUR,
 }
 /** Metadata files fetched at the same time when loading a wallet's collection. */
 const METADATA_CONCURRENCY = 6
+/** Progress reports while a collection loads are grouped, at most one per this long. */
+const PROGRESS_EVERY_MS = 120
+
+/** A wallet's collection while its details are still arriving. */
+export interface WalletProgress {
+  /** Every Kaiju the wallet owns, in token order. Details are filled in as they load. */
+  kaijus: KaijuNFT[]
+  /** Token IDs whose name and artwork are still being fetched. */
+  loadingDetails: string[]
+}
+
+type ProgressListener = (progress: WalletProgress) => void
+
+interface MetadataSource {
+  url: string
+  timeoutMs: number
+  /** How long this source has to answer before the next one is asked too. */
+  headStartMs: number
+  /** How long an answer from this source is remembered. */
+  keepMs: number
+}
+
+interface WalletLoad {
+  listeners: Set<ProgressListener>
+  /** The latest state, for a listener that joins part-way through. */
+  latest: WalletProgress | null
+}
 
 /** The browser's storage, or null on the server or where storage is switched off. */
 function browserCacheStorage(): CacheStorage | null {
@@ -119,6 +154,8 @@ function traitsOf(attributes: unknown): Array<{ trait_type: string; value: unkno
 class BlockchainCryptoKaijuService {
   private readonly cache = new LookupCache({ storage: browserCacheStorage() })
   private readonly pending = new Map<string, Promise<unknown>>()
+  /** Collections being loaded right now, and who is watching each. */
+  private readonly walletLoads = new Map<string, WalletLoad>()
 
   /**
    * One request for any number of read calls. It goes to this site's own
@@ -138,12 +175,53 @@ class BlockchainCryptoKaijuService {
   /* ---------------------------- metadata ---------------------------- */
 
   private async fetchJson(url: string, timeoutMs: number): Promise<unknown> {
-    const response = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal })
+      if (!response.ok) throw new Error(`${response.status} from ${new URL(url, 'https://cryptokaiju.io').host}`)
+      return await response.json()
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /**
+   * The first of `sources` to return a usable metadata file. A later source is
+   * started when the one before it fails, or has not answered within its head
+   * start. Null when none has the file.
+   */
+  private firstMetadata(sources: MetadataSource[]): Promise<{ metadata: Metadata; keepMs: number } | null> {
+    return new Promise(resolve => {
+      let settled = false
+      let started = 0
+      let finished = 0
+      const timers: Array<ReturnType<typeof setTimeout>> = []
+
+      const finish = (result: { metadata: Metadata; keepMs: number } | null) => {
+        if (settled) return
+        settled = true
+        timers.forEach(clearTimeout)
+        resolve(result)
+      }
+      const startNext = () => {
+        if (settled || started >= sources.length) return
+        const source = sources[started++]
+        const following = sources[started]
+        if (following) timers.push(setTimeout(startNext, source.headStartMs))
+        this.fetchJson(source.url, source.timeoutMs)
+          .then(parseMetadata)
+          .catch(() => null)
+          .then(metadata => {
+            finished++
+            if (metadata) finish({ metadata, keepMs: source.keepMs })
+            else if (finished === sources.length) finish(null)
+            else startNext()
+          })
+      }
+      if (sources.length === 0) finish(null)
+      else startNext()
     })
-    if (!response.ok) throw new Error(`${response.status} from ${new URL(url, 'https://cryptokaiju.io').host}`)
-    return response.json()
   }
 
   /** The token's metadata file, or null when no source has it right now. */
@@ -151,34 +229,33 @@ class BlockchainCryptoKaijuService {
     const cacheKey = `metadata:${tokenURI}`
     const cached = this.cache.get<Metadata>(cacheKey)
     if (cached) return Promise.resolve(cached)
+    const missingKey = `metadata-missing:${tokenURI}`
+    if (this.cache.get<boolean>(missingKey)) return Promise.resolve(null)
 
     return this.once(cacheKey, async () => {
       const proxyPath = ipfsProxyPath(tokenURI)
-      const sources: Array<{ url: string; timeoutMs: number; keepMs: number }> = []
+      const sources: MetadataSource[] = []
       if (proxyPath) {
         const path = proxyPath.slice('/api/ipfs/'.length, -1)
-        sources.push({ url: `${PRIMARY_IPFS_GATEWAY}/${path}`, timeoutMs: TIMEOUT_MS.ipfsPrimary, keepMs: KEEP_MS.metadataPrimary })
-        for (const gateway of FALLBACK_IPFS_GATEWAYS) {
-          sources.push({ url: `${gateway}/${path}`, timeoutMs: TIMEOUT_MS.ipfsFallback, keepMs: KEEP_MS.metadataFallback })
-        }
-        // Last: this site's own proxy.
-        sources.push({ url: proxyPath, timeoutMs: TIMEOUT_MS.openSea, keepMs: KEEP_MS.metadataProxy })
+        sources.push({
+          url: `${PRIMARY_IPFS_GATEWAY}/${path}`,
+          timeoutMs: TIMEOUT_MS.ipfsPrimary,
+          headStartMs: PROXY_HEAD_START_MS,
+          keepMs: KEEP_MS.metadataPrimary,
+        })
+        // This site's proxy asks the other gateways from the server.
+        sources.push({ url: proxyPath, timeoutMs: TIMEOUT_MS.ipfsProxy, headStartMs: 0, keepMs: KEEP_MS.metadataProxy })
       } else if (/^https:\/\//i.test(tokenURI)) {
-        sources.push({ url: tokenURI, timeoutMs: TIMEOUT_MS.ipfsPrimary, keepMs: KEEP_MS.metadataFallback })
+        sources.push({ url: tokenURI, timeoutMs: TIMEOUT_MS.otherHost, headStartMs: 0, keepMs: KEEP_MS.metadataFallback })
       }
 
-      for (const source of sources) {
-        try {
-          const metadata = parseMetadata(await this.fetchJson(source.url, source.timeoutMs))
-          if (metadata) {
-            this.cache.set(cacheKey, metadata, source.keepMs)
-            return metadata
-          }
-        } catch {
-          // try the next source
-        }
+      const found = await this.firstMetadata(sources)
+      if (!found) {
+        this.cache.set(missingKey, true, KEEP_MS.metadataMissing)
+        return null
       }
-      return null
+      this.cache.set(cacheKey, found.metadata, found.keepMs)
+      return found.metadata
     })
   }
 
@@ -214,15 +291,20 @@ class BlockchainCryptoKaijuService {
     })
   }
 
-  /** Adds the name, artwork and traits to what the contract says about a token. */
-  private async describe(token: ChainToken, askOpenSea: boolean): Promise<SearchResult> {
-    const nft: KaijuNFT = {
+  /** What the contract says about a token, with no name or artwork yet. */
+  private bare(token: ChainToken): KaijuNFT {
+    return {
       tokenId: token.tokenId,
       nfcId: token.nfcId || undefined,
       owner: token.owner,
       tokenURI: token.tokenURI,
       birthDate: token.birthDate || undefined,
     }
+  }
+
+  /** Adds the name, artwork and traits to what the contract says about a token. */
+  private async describe(token: ChainToken, askOpenSea: boolean): Promise<SearchResult> {
+    const nft = this.bare(token)
 
     let openSeaData: OpenSeaAsset | null = null
     const metadata = token.tokenURI ? await this.fetchMetadata(token.tokenURI) : null
@@ -304,27 +386,69 @@ class BlockchainCryptoKaijuService {
    * Every Kaiju a wallet owns. The list comes from the contract, so it is
    * complete however many other NFTs the wallet holds. A Kaiju whose metadata
    * file cannot be read is still listed, with its token ID only.
+   *
+   * `onProgress` is called as soon as the contract has answered, with every
+   * Kaiju listed by token ID, and again as names and artwork arrive, so a
+   * page never waits for the slowest file before showing anything.
    */
-  async getTokensForAddress(address: string): Promise<KaijuNFT[]> {
+  async getTokensForAddress(address: string, onProgress?: ProgressListener): Promise<KaijuNFT[]> {
     const cacheKey = `wallet:${String(address ?? '').trim().toLowerCase()}`
     const cached = this.cache.get<KaijuNFT[]>(cacheKey)
     if (cached) return cached
 
+    let load = this.walletLoads.get(cacheKey)
+    if (!load) {
+      load = { listeners: new Set(), latest: null }
+      this.walletLoads.set(cacheKey, load)
+    }
+    if (onProgress) {
+      load.listeners.add(onProgress)
+      if (load.latest) onProgress(load.latest)
+    }
+    const current = load
+
     try {
       return await this.once(cacheKey, async () => {
         const tokens = await readTokensOfOwner(this.callMany, String(address ?? ''))
-        const kaijus = await mapPool(tokens, METADATA_CONCURRENCY, async token => (await this.describe(token, false)).nft)
+        const kaijus: KaijuNFT[] = tokens.map(token => this.bare(token))
+        const waiting = new Set(tokens.map(token => token.tokenId))
+
+        let timer: ReturnType<typeof setTimeout> | null = null
+        const report = () => {
+          timer = null
+          current.latest = { kaijus: [...kaijus], loadingDetails: [...waiting] }
+          for (const listener of current.listeners) {
+            try {
+              listener(current.latest)
+            } catch {
+              // A page that fails to draw must not stop the collection loading.
+            }
+          }
+        }
+        report()
+
+        await mapPool(tokens, METADATA_CONCURRENCY, async (token, index) => {
+          kaijus[index] = (await this.describe(token, false)).nft
+          waiting.delete(token.tokenId)
+          if (timer === null) timer = setTimeout(report, PROGRESS_EVERY_MS)
+        })
+        if (timer !== null) clearTimeout(timer)
+        report()
+
         this.cache.set(cacheKey, kaijus, KEEP_MS.wallet)
         return kaijus
       })
     } catch (error) {
       throw ErrorHandler.normalize(error, { action: 'getTokensForAddress' })
+    } finally {
+      this.walletLoads.delete(cacheKey)
     }
   }
 
   clearCache(): void {
     this.cache.clear()
     this.pending.clear()
+    this.walletLoads.clear()
   }
 }
 
