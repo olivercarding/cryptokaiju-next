@@ -104,7 +104,10 @@ function PhysicalProductCard({
             aria-hidden={isFlipped}
             style={{
               transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
-              backfaceVisibility: 'hidden'
+              backfaceVisibility: 'hidden',
+              // The side facing away is not drawn at all. Hiding its back face is
+              // not enough: browsers still paint blurred labels inside it, mirrored.
+              visibility: isFlipped ? 'hidden' : 'visible'
             }}
             transition={{ duration: 0.4, ease: "easeInOut" }}
           >
@@ -127,7 +130,10 @@ function PhysicalProductCard({
             aria-hidden={!isFlipped}
             style={{
               transform: isFlipped ? 'rotateY(0deg)' : 'rotateY(-180deg)',
-              backfaceVisibility: 'hidden'
+              backfaceVisibility: 'hidden',
+              // The side facing away is not drawn at all. Hiding its back face is
+              // not enough: browsers still paint blurred labels inside it, mirrored.
+              visibility: isFlipped ? 'visible' : 'hidden'
             }}
             transition={{ duration: 0.4, ease: "easeInOut" }}
           >
