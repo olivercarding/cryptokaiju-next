@@ -37,6 +37,14 @@ describe('the connect window', () => {
     expect(engine).toMatch(/socials: \[\.\.\.SOCIAL_SIGN_INS\],/)
     expect(engine).toMatch(/emailShowWallets: true,/)
     expect(engine).toMatch(/connectMethodsOrder: \['email', 'social', 'wallet'\]/)
+    // MetaMask, Coinbase Wallet and Rainbow are pinned first, in that order.
+    const { FEATURED_WALLET_IDS } = await import('@/lib/wallets')
+    expect(FEATURED_WALLET_IDS).toHaveLength(3)
+    expect(FEATURED_WALLET_IDS[0]).toMatch(/^c57ca95b/)
+    expect(FEATURED_WALLET_IDS[1]).toMatch(/^fd20dc42/)
+    expect(FEATURED_WALLET_IDS[2]).toMatch(/^1ae92b26/)
+    for (const id of FEATURED_WALLET_IDS) expect(id).toMatch(/^[0-9a-f]{64}$/)
+    expect(engine).toMatch(/featuredWalletIds: \[\.\.\.FEATURED_WALLET_IDS\],/)
   })
 
   it('gives a wallet made by signing in an ordinary account, on mainnet only', () => {

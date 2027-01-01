@@ -9,7 +9,7 @@ import { getAccount, sendTransaction, switchChain, waitForTransactionReceipt } f
 import { browserStorage } from '@/lib/shippingClaims'
 import { REOWN_PROJECT_ID } from '@/lib/walletConfig'
 import { hasStoredWalletConnection, rememberWalletConnection } from '@/lib/walletSession'
-import { APP_METADATA, SOCIAL_SIGN_INS } from '@/lib/wallets'
+import { APP_METADATA, FEATURED_WALLET_IDS, SOCIAL_SIGN_INS } from '@/lib/wallets'
 import { setWalletState } from './store'
 
 /** One transaction for the connected wallet to send. */
@@ -89,6 +89,7 @@ export async function startWallet(): Promise<WalletEngine> {
       // notice does not cover it.
       analytics: false,
     },
+    featuredWalletIds: [...FEATURED_WALLET_IDS],
     // A wallet made by signing in is an ordinary account, the same kind a
     // wallet app holds: the mint list is checked against that address.
     defaultAccountTypes: { eip155: 'eoa' },
