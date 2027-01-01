@@ -33,7 +33,7 @@ describe('the privacy policy names every service the code sends data to', () => 
     ['platform.twitter.com', 'X (Twitter)'],
     ['publicnode.com', 'Ethereum network providers'],
     ['contentful', 'Contentful'],
-    ['thirdweb', 'thirdweb'],
+    ['@reown/appkit', 'Reown (WalletConnect)'],
     ['@vercel/analytics', 'Vercel'],
   ]
 
@@ -43,10 +43,10 @@ describe('the privacy policy names every service the code sends data to', () => 
   })
 
   it('names the card providers of the "Add funds" window, and no payment processor the site does not use', () => {
-    // Buying ETH by card is offered through thirdweb's purchase window; its
-    // documentation lists these three providers.
-    expect(allSource.some(file => /<BuyWidget\b/.test(file.text))).toBe(true)
-    for (const provider of ['Coinbase', 'Stripe', 'Transak']) expect(named).toContain(provider)
+    // Buying ETH by card is offered through the wallet service's purchase
+    // window, which its documentation says is run by Meld.
+    expect(allSource.some(file => /view: 'OnRampProviders'/.test(file.text))).toBe(true)
+    expect(named).toContain('Meld')
 
     const legalPages = allSource.filter(file => /app\/(privacy|terms)\/page\.tsx$/.test(file.path))
     expect(legalPages).toHaveLength(2)

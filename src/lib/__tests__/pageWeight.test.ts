@@ -109,29 +109,28 @@ describe('JavaScript', () => {
     expect(config).not.toMatch(/splitChunks|cacheGroups/)
   })
 
-  it('the wallet interface is loaded on demand outside the wallet pages', () => {
-    const staticImporters = source
-      .filter(file => /^import SharedConnectButton from/m.test(file.text))
-      .map(file => file.path)
-      .sort()
-    expect(staticImporters).toEqual(['src/app/my-kaiju/page.tsx', 'src/app/success/page.tsx'])
+  it('the wallet library is loaded on demand, never as part of a page', () => {
+    // The button is an ordinary one: nothing it imports carries the wallet library.
+    const button = read('src/components/shared/SharedConnectButton.tsx')
+    expect(button).not.toMatch(/from '(@reown|@wagmi|wagmi|viem)/)
+    expect(button).toMatch(/onPointerEnter=\{preload\}/)
+    expect(button).toMatch(/onFocus=\{preload\}/)
+    expect(button).toMatch(/const wallet = await loadWallet\(\)/)
 
-    const header = read('src/components/shared/HeaderConnectButton.tsx')
-    expect(header).not.toMatch(/^import [^\n]*SharedConnectButton/m)
-    expect(header).toMatch(/dynamic\(\s*\(\) =>\s*import\('@\/components\/shared\/SharedConnectButton'\)/)
-    expect(header).toContain('{ ssr: false }')
-    // The plain button stays until the real one is there, and a press or focus is handed over.
-    expect(header).toMatch(/\{!ready && \(/)
-    expect(header).toMatch(/owed\.current === 'press'\) button\.click\(\)/)
-    expect(header).toMatch(/else button\.focus\(\)/)
+    // One place loads it, with a dynamic import.
+    const store = read('src/lib/wallet/store.ts')
+    expect(store).toMatch(/loading \?\?= import\('\.\/engine'\)/)
+    expect(store).not.toMatch(/^import (?!type )[^\n]*engine'/m)
 
-    const connectButtonUsers = source.filter(file => /\bConnectButton\b[^']*from 'thirdweb\/react'/.test(file.text)).map(file => file.path)
-    expect(connectButtonUsers).toEqual(['src/components/shared/SharedConnectButton.tsx'])
+    // Without being asked, only on the wallet pages or to restore a connection.
+    const boot = read('src/components/providers/WalletBoot.tsx')
+    expect(boot).toMatch(/if \(!restoring && !isWalletPage\(pathname\)\) return/)
   })
 
   it('the page shell does not import the wallet library directly', () => {
-    expect(read('src/app/layout.tsx')).not.toMatch(/from 'thirdweb/)
-    expect(read('src/components/layout/Header.tsx')).not.toMatch(/from 'thirdweb|SharedConnectButton/)
+    for (const file of ['src/app/layout.tsx', 'src/components/layout/Header.tsx', 'src/components/providers/AppProviders.tsx']) {
+      expect(read(file), file).not.toMatch(/from '(@reown|@wagmi|wagmi|viem)/)
+    }
   })
 
   it('menu links do not fetch the collection page ahead of time', () => {

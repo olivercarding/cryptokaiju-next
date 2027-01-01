@@ -29,7 +29,7 @@ jobs:
       - run: npm run build
         env:
           # Placeholder only: lets the build run without real credentials.
-          NEXT_PUBLIC_THIRDWEB_CLIENT_ID: ci-placeholder
+          NEXT_PUBLIC_REOWN_PROJECT_ID: ci-placeholder
           # CI has no Contentful credentials, so it builds without content.
           # Ignored on production deployments; never set this in Vercel.
           ALLOW_EMPTY_CONTENT: 'true'

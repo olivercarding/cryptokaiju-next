@@ -6,10 +6,9 @@ import dynamic from 'next/dynamic'
 import { motion } from 'framer-motion'
 import MysteryBox from '../shared/MysteryBox'
 import MintSuccessModal from '../shared/MintSuccessModal'
-import { useActiveAccount, useActiveWallet } from "thirdweb/react"
-import { getContract, prepareContractCall, waitForReceipt } from "thirdweb"
-import { ethereum } from "thirdweb/chains"
-import { thirdwebClient, MERKLE_MINTER_ADDRESS, MERKLE_MINTER_ABI } from '@/lib/thirdweb'
+import { encodeFunctionData } from 'viem'
+import { MERKLE_MINTER_ADDRESS, MERKLE_MINTER_ABI } from '@/lib/merkleMinter'
+import { useWallet } from '@/lib/wallet/store'
 import { useTotalSupply } from '@/lib/hooks/useTotalSupply'
 import { CLAIM_API_URL, RELEASE_API_URL } from '@/lib/claimService'
 import { useMintPrice } from '@/lib/hooks/useMintPrice'
@@ -22,7 +21,7 @@ import FundsPanel from '@/components/checkout/FundsPanel'
 import { fundsNeeded, shortfallWei, topUpAmountEth } from '@/lib/checkout'
 import { useEthPrice } from '@/lib/hooks/useEthPrice'
 import { useWalletFunds } from '@/lib/hooks/useWalletFunds'
-import { sendOnMainnet } from '@/lib/sendOnMainnet'
+import { sendOnMainnet, waitForMainnetReceipt, type SendableTransaction } from '@/lib/sendOnMainnet'
 import { SHIPPING_COUNTRIES, calculateShippingUSD } from '@/lib/shipping'
 import { readShipTo, saveShipTo } from '@/lib/shipTo'
 
@@ -84,9 +83,9 @@ export default function HeroSection({
   const [notice, setNotice] = useState<Notice | null>(null)
   const [isConfirming, setIsConfirming] = useState(false)
 
-  // Thirdweb hooks
-  const account = useActiveAccount()
-  const wallet = useActiveWallet()
+  // The connected wallet
+  const walletState = useWallet()
+  const account = walletState.address ? { address: walletState.address } : undefined
   // True from the press of "Mint" until the wallet has sent the transaction.
   const [isPending, setIsPending] = useState(false)
 
@@ -242,8 +241,7 @@ export default function HeroSection({
   const handleMintClick = async () => {
     setNotice(null)
 
-    const client = thirdwebClient
-    if (!client) {
+    if (!walletConfigured) {
       setNotice({ kind: 'error', text: WALLET_UNAVAILABLE_MESSAGE })
       return
     }
@@ -281,21 +279,17 @@ export default function HeroSection({
     const minter = account.address
     const claimsToMint = userClaims
 
-    let transaction
+    let transaction: SendableTransaction
     try {
-      const contract = getContract({
-        client,
-        chain: ethereum,
-        address: MERKLE_MINTER_ADDRESS,
-        abi: MERKLE_MINTER_ABI,
-      })
-
-      transaction = prepareContractCall({
-        contract,
-        method: "multiOpenMint",
-        params: [minter, convertToContractClaims(claimsToMint), convertToContractProofs(proofs)],
+      transaction = {
+        to: MERKLE_MINTER_ADDRESS as `0x${string}`,
+        data: encodeFunctionData({
+          abi: MERKLE_MINTER_ABI,
+          functionName: 'multiOpenMint',
+          args: [minter, convertToContractClaims(claimsToMint), convertToContractProofs(proofs)],
+        }),
         value: priceInWei * BigInt(claimsToMint.length), // the contract requires the exact amount
-      })
+      }
     } catch (error) {
       console.error("Error preparing transaction:", error)
       setNotice({ kind: 'error', text: 'We could not prepare the transaction. Please try again.' })
@@ -305,7 +299,7 @@ export default function HeroSection({
     let mintTxHash: `0x${string}`
     setIsPending(true)
     try {
-      mintTxHash = (await sendOnMainnet(wallet, transaction)).transactionHash
+      mintTxHash = (await sendOnMainnet(transaction)).transactionHash
     } catch (error) {
       console.error("Transaction failed:", error)
       setNotice({ kind: 'error', text: 'The transaction was not sent. Nothing was charged. Please try again.' })
@@ -335,7 +329,7 @@ export default function HeroSection({
     setNotice({ kind: 'info', text: 'Transaction sent. Waiting for the network to confirm your mint...' })
 
     try {
-      const receipt = await waitForReceipt({ client, chain: ethereum, transactionHash: mintTxHash })
+      const receipt = await waitForMainnetReceipt(mintTxHash)
 
       if (receipt.status !== 'success') {
         removeMint(storage, mintTxHash)

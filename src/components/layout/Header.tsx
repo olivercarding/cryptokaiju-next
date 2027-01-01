@@ -333,7 +333,7 @@ export default function Header() {
                 ))}
               </div>
 
-              {/* Thirdweb Connect Button */}
+              {/* Connect button */}
               <motion.div
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}

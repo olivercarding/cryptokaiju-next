@@ -2,15 +2,15 @@
 // Whether the wallet service is set up. Kept apart from the wallet library so
 // any page can ask without loading it.
 
-/** The thirdweb client ID. Public by design: every browser that connects a wallet sends it. */
-export const THIRDWEB_CLIENT_ID = (process.env.NEXT_PUBLIC_THIRDWEB_CLIENT_ID ?? '').trim()
+/** The Reown project ID. Public by design: every browser that connects a wallet sends it. */
+export const REOWN_PROJECT_ID = (process.env.NEXT_PUBLIC_REOWN_PROJECT_ID ?? '').trim()
 
 /**
- * False when the site was built without a client ID. Pages still load and the
+ * False when the site was built without a project ID. Pages still load and the
  * blockchain can still be read; connecting a wallet, minting and paying for
  * shipping are switched off.
  */
-export const walletConfigured = THIRDWEB_CLIENT_ID.length > 0
+export const walletConfigured = REOWN_PROJECT_ID.length > 0
 
 export const WALLET_UNAVAILABLE_MESSAGE =
   'Wallet connection is unavailable right now, so minting and payments are paused. The rest of the site works as usual.'

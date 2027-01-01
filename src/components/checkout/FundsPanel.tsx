@@ -124,7 +124,7 @@ export default function FundsPanel({
                 data-top-up
                 className="rounded-lg bg-white px-4 py-2 font-bold text-kaiju-navy hover:bg-kaiju-pink-light transition-colors"
               >
-                Add funds by card or crypto
+                Add funds by card
               </button>
               <button type="button" onClick={onRefresh} className="text-yellow-100 underline hover:text-white">
                 I have added funds

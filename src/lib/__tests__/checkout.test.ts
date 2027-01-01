@@ -15,7 +15,7 @@ import {
 } from '@/lib/checkout'
 import { parseEthPrice } from '@/lib/hooks/useEthPrice'
 import { SHIP_TO_KEY, readShipTo, saveShipTo } from '@/lib/shipTo'
-import { toWei } from 'thirdweb'
+import { parseEther as toWei } from 'viem'
 
 const GWEI = BigInt(1_000_000_000)
 const ETH = BigInt('1000000000000000000')

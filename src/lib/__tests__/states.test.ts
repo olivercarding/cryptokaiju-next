@@ -86,44 +86,53 @@ describe('messages and failures', () => {
 })
 
 describe('the wallet service is optional for loading the site', () => {
-  it('setting up the wallet service cannot fail when its client ID is missing', () => {
-    const setup = read('src/lib/thirdweb.ts')
-    expect(setup).not.toMatch(/\bthrow\b/)
-    expect(setup).toMatch(/thirdwebClient: ThirdwebClient \| null/)
+  it('setting up the wallet service cannot fail when its project ID is missing', () => {
+    // The settings file and the store every page loads never throw at import.
+    for (const file of ['src/lib/walletConfig.ts', 'src/lib/wallets.ts', 'src/lib/walletSession.ts']) {
+      expect(read(file), file).not.toMatch(/\bthrow\b/)
+    }
+    expect(read('src/lib/wallet/store.ts')).toMatch(/if \(!walletConfigured\) return Promise\.reject\(new WalletUnavailableError\(\)\)/)
   })
 
-  it('loads without a client ID, with wallet features reported as unavailable', async () => {
+  it('loads without a project ID, with wallet features reported as unavailable', async () => {
     vi.resetModules()
-    vi.stubEnv('NEXT_PUBLIC_THIRDWEB_CLIENT_ID', '')
+    vi.stubEnv('NEXT_PUBLIC_REOWN_PROJECT_ID', '')
     const config = await import('@/lib/walletConfig')
-    const { thirdwebClient } = await import('@/lib/thirdweb')
     expect(config.walletConfigured).toBe(false)
-    expect(thirdwebClient).toBeNull()
+    const store = await import('@/lib/wallet/store')
+    expect(store.getWalletState()).toEqual({ address: null, status: 'idle' })
+    await expect(store.loadWallet()).rejects.toMatchObject({ name: 'WalletUnavailableError' })
 
     vi.resetModules()
-    vi.stubEnv('NEXT_PUBLIC_THIRDWEB_CLIENT_ID', ' abc123 ')
-    expect((await import('@/lib/walletConfig')).THIRDWEB_CLIENT_ID).toBe('abc123')
-    expect((await import('@/lib/thirdweb')).thirdwebClient).not.toBeNull()
+    vi.stubEnv('NEXT_PUBLIC_REOWN_PROJECT_ID', ' abc123 ')
+    const configured = await import('@/lib/walletConfig')
+    expect(configured.REOWN_PROJECT_ID).toBe('abc123')
+    expect(configured.walletConfigured).toBe(true)
     vi.unstubAllEnvs()
   })
 
   it('only the wallet button, minting, the shipping payment and adding funds use the wallet service', () => {
     const users = source
-      .filter(file => importsOf(file.text).includes('@/lib/thirdweb'))
+      .filter(file => importsOf(file.text).some(name => name === '@/lib/wallet/store' || name === '@/lib/sendOnMainnet'))
       .map(file => file.path)
       .sort()
     expect(users).toEqual([
+      'src/app/my-kaiju/page.tsx',
       'src/app/success/page.tsx',
       'src/components/checkout/TopUpDialog.tsx',
       'src/components/home/HeroSection.tsx',
+      'src/components/providers/WalletBoot.tsx',
       'src/components/shared/SharedConnectButton.tsx',
+      'src/lib/sendOnMainnet.ts',
     ])
-    // Each of them copes with it being absent.
-    for (const user of users) expect(read(user), user).toMatch(/!thirdwebClient|!client\b|thirdwebClient \? \(/)
+    // Each of the ones that can start something copes with it being absent.
+    for (const user of users.filter(user => !/my-kaiju|sendOnMainnet/.test(user))) {
+      expect(read(user), user).toMatch(/!walletConfigured|walletConfigured \? \(/)
+    }
   })
 
   it('nothing reads the blockchain through the wallet library', () => {
-    const readers = source.filter(file => importsOf(file.text).includes('thirdweb/rpc') || /\breadContract\b/.test(file.text))
+    const readers = source.filter(file => /\b(readContract|useReadContract|getPublicClient)\b/.test(file.text))
     expect(readers.map(file => file.path)).toEqual([])
     // Lookups and the home page numbers go through the site's own read client.
     expect(importsOf(read('src/lib/services/BlockchainCryptoKaijuService.ts'))).toContain('@/lib/chainRead')
@@ -136,10 +145,12 @@ describe('the wallet service is optional for loading the site', () => {
     expect(wallets).toMatch(/url: 'https:\/\/cryptokaiju\.io'/)
     expect(wallets).not.toMatch(/cryptokaiju\.com/)
     expect(wallets).toMatch(/logoUrl: 'https:\/\/cryptokaiju\.io\//)
-    for (const user of ['src/components/shared/SharedConnectButton.tsx', 'src/components/checkout/TopUpDialog.tsx']) {
-      expect(read(user), user).toMatch(/appMetadata: APP_METADATA/)
-      expect(read(user), user).not.toMatch(/cryptokaiju\.com/)
-    }
+    const engine = read('src/lib/wallet/engine.ts')
+    expect(engine).toMatch(/name: APP_METADATA\.name,/)
+    expect(engine).toMatch(/icons: \[APP_METADATA\.logoUrl\],/)
+    // Previews and local copies introduce themselves by their own address.
+    expect(engine).toMatch(/url: typeof window === 'undefined' \? APP_METADATA\.url : window\.location\.origin,/)
+    expect(engine).not.toMatch(/cryptokaiju\.com/)
   })
 })
 

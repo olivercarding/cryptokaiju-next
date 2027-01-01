@@ -1,19 +1,29 @@
 // src/lib/walletSession.ts
-// Whether this browser has a wallet connection to restore. Read only: the
-// keys belong to thirdweb, which writes them when a wallet connects and
-// removes them on disconnect.
+// Whether this browser has a wallet connection to restore. The site keeps its
+// own one-word note of this, so pages can ask without loading the wallet
+// library: set when a wallet connects, cleared when it disconnects.
 
-const ACTIVE_WALLET_KEY = 'thirdweb:active-wallet-id'
-const CONNECTED_WALLETS_KEY = 'thirdweb:connected-wallet-ids'
+export const CONNECTED_KEY = 'kaiju:wallet-connected'
 
-export function hasStoredWalletConnection(storage: { getItem(key: string): string | null } | null): boolean {
+type ReadableStorage = { getItem(key: string): string | null }
+type WritableStorage = ReadableStorage & { setItem(key: string, value: string): void }
+
+export function hasStoredWalletConnection(storage: ReadableStorage | null): boolean {
   if (!storage) return false
   try {
-    if (storage.getItem(ACTIVE_WALLET_KEY)) return true
-    const connected: unknown = JSON.parse(storage.getItem(CONNECTED_WALLETS_KEY) || '[]')
-    return Array.isArray(connected) && connected.length > 0
+    return storage.getItem(CONNECTED_KEY) === '1'
   } catch {
     return false
+  }
+}
+
+/** Notes, or forgets, that a wallet is connected in this browser. Never throws. */
+export function rememberWalletConnection(storage: WritableStorage | null, connected: boolean): void {
+  if (!storage) return
+  try {
+    storage.setItem(CONNECTED_KEY, connected ? '1' : '0')
+  } catch {
+    // Storage is full or blocked: the only cost is a slower reconnect next visit.
   }
 }
 
@@ -23,12 +33,11 @@ export function isWalletPage(pathname: string | null): boolean {
 }
 
 /**
- * Opens the wallet connection window by pressing the header's connect button,
- * whichever form it is in (the light stand-in, or the real button once the
- * wallet interface has loaded). False when there is no such button to press.
+ * Opens the wallet connection window by pressing the header's connect button.
+ * False when there is no such button to press.
  */
 export function openWalletConnect(root: Pick<Document, 'querySelector'> | null = typeof document === 'undefined' ? null : document): boolean {
-  const button = root?.querySelector<HTMLButtonElement>('[data-connect-wallet], .connect-button-container button, .tw-connect-wallet')
+  const button = root?.querySelector<HTMLButtonElement>('[data-connect-wallet]')
   if (!button || button.disabled) return false
   button.click()
   return true

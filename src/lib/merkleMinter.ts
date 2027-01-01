@@ -1,18 +1,6 @@
-// src/lib/thirdweb.ts
-// The wallet service: used to connect a wallet and to send transactions.
-// Reading the blockchain does not go through here (see src/lib/chainRead.ts),
-// so the pages that only read keep working when this is missing or down.
-import { createThirdwebClient, type ThirdwebClient } from "thirdweb";
-import { THIRDWEB_CLIENT_ID, walletConfigured } from '@/lib/walletConfig'
-
-/**
- * Null when the site was built without a client ID. Nothing fails at import:
- * the connect button, minting and the shipping payment check for null and
- * say that the wallet is unavailable.
- */
-export const thirdwebClient: ThirdwebClient | null = walletConfigured
-  ? createThirdwebClient({ clientId: THIRDWEB_CLIENT_ID })
-  : null
+// src/lib/merkleMinter.ts
+// The mint contract as the browser needs it: its address and interface.
+// Reading the blockchain does not go through here (see src/lib/chainRead.ts).
 
 // Contract addresses have one definition, shared with the server.
 export { KAIJU_NFT_ADDRESS, MERKLE_MINTER_ADDRESS } from '@/lib/kaijuAbi'

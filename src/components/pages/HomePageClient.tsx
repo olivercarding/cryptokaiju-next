@@ -27,7 +27,7 @@ export default function HomePageClient() {
   // Event handlers
   const handleMint = (quantity: number) => {
     console.log(`Mint button clicked - Quantity: ${quantity}`)
-    // Mint logic is handled in HeroSection with Thirdweb
+    // Mint logic is handled in HeroSection
   }
 
   const handleViewPossibilities = () => {

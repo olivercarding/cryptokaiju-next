@@ -2,18 +2,19 @@
 'use client'
 
 // Site-wide client context.
-// - Wallet state. Only the provider is imported here, so the wallet interface
-//   itself (the connect window, wallet connectors) stays out of the JavaScript
-//   every page loads; see HeaderConnectButton.
+// - Wallet state. Only the small piece that decides when to load the wallet
+//   library is here; the library itself stays out of the JavaScript every
+//   page loads (see src/lib/wallet/store.ts).
 // - Motion. Movement in animations is switched off for visitors whose device
 //   asks for reduced motion.
 import { MotionConfig } from 'framer-motion'
-import { ThirdwebProvider } from 'thirdweb/react'
+import WalletBoot from '@/components/providers/WalletBoot'
 
 export default function AppProviders({ children }: { children: React.ReactNode }) {
   return (
-    <ThirdwebProvider>
-      <MotionConfig reducedMotion="user">{children}</MotionConfig>
-    </ThirdwebProvider>
+    <MotionConfig reducedMotion="user">
+      <WalletBoot />
+      {children}
+    </MotionConfig>
   )
 }

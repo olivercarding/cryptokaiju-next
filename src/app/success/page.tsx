@@ -11,10 +11,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { CheckCircle, Package, ArrowRight, Wallet, MapPin, AlertCircle, Search } from 'lucide-react'
-import { useActiveAccount, useActiveWallet, useActiveWalletConnectionStatus } from 'thirdweb/react'
-import { prepareTransaction, toWei } from 'thirdweb'
-import { ethereum } from 'thirdweb/chains'
-import { thirdwebClient } from '@/lib/thirdweb'
+import { parseEther } from 'viem'
+import { useWallet } from '@/lib/wallet/store'
 import dynamic from 'next/dynamic'
 import FundsPanel from '@/components/checkout/FundsPanel'
 import { fundsNeeded, shortfallWei, topUpAmountEth } from '@/lib/checkout'
@@ -124,11 +122,11 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function SuccessPage() {
-  const account = useActiveAccount()
+  const walletState = useWallet()
+  const account = walletState.address ? { address: walletState.address } : undefined
   // True while a wallet connected on an earlier visit is being restored.
-  const reconnecting = useActiveWalletConnectionStatus() === 'connecting'
+  const reconnecting = walletState.status === 'restoring'
   const wallet = account?.address ? account.address.toLowerCase() : null
-  const activeWallet = useActiveWallet()
   // True from the press of "Pay" until the wallet has sent the payment.
   const [isPending, setIsPending] = useState(false)
   const [showTopUp, setShowTopUp] = useState(false)
@@ -403,15 +401,14 @@ export default function SuccessPage() {
       setError('The ETH price could not be loaded, so the shipping amount is unknown. Please retry.')
       return
     }
-    const client = thirdwebClient
-    if (!client) {
+    if (!walletConfigured) {
       setError(WALLET_UNAVAILABLE_MESSAGE)
       return
     }
 
     // A wallet holding less than the payment cannot send it: offer to add
     // funds instead of sending something that fails.
-    const amountWei = toWei(totalCostETH.toFixed(6))
+    const amountWei = parseEther(totalCostETH.toFixed(6))
     if (funds.status === 'ready' && funds.balanceWei < amountWei) {
       setError('Your wallet does not hold enough ETH for the shipping payment yet. Add funds, then press Pay again. You have not been charged.')
       setShowTopUp(true)
@@ -451,17 +448,12 @@ export default function SuccessPage() {
         return
       }
 
-      const transaction = prepareTransaction({
-        to: PAYMENT_ADDRESS,
-        value: amountWei,
-        chain: ethereum,
-        client,
-      })
+      const transaction = { to: PAYMENT_ADDRESS as `0x${string}`, value: amountWei }
 
       let txHash: string
       setIsPending(true)
       try {
-        txHash = (await sendOnMainnet(activeWallet, transaction)).transactionHash
+        txHash = (await sendOnMainnet(transaction)).transactionHash
       } catch (err) {
         console.error('Shipping payment failed:', err)
         setError('The payment was not sent, so nothing was charged. Please try again.')
@@ -928,7 +920,7 @@ export default function SuccessPage() {
                         funds={funds}
                         ethPriceUsd={price.status === 'ready' ? price.usd : null}
                         shippingLabel={`Shipping to ${countryLabel}`}
-                        canTopUp={!!thirdwebClient}
+                        canTopUp={walletConfigured}
                         onTopUp={() => setShowTopUp(true)}
                         onRefresh={refreshFunds}
                       />

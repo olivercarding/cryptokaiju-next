@@ -494,10 +494,9 @@ html {
   box-shadow: 0 0 0 5px var(--color-kaiju-white);
 }
 
-/* The wallet library styles its own buttons and removes their outline; put the ring back. */
+/* The connect button's own styling below uses !important; keep its focus ring. */
 .connect-button-container button:focus-visible,
-.tw-connect-wallet:focus-visible,
-.tw-connected-wallet:focus-visible {
+button[data-connect-wallet]:focus-visible {
   outline: 3px solid var(--color-kaiju-navy) !important;
   outline-offset: 2px !important;
   box-shadow: 0 0 0 5px var(--color-kaiju-white) !important;
@@ -580,11 +579,8 @@ body {
   }
 }
 
-/* Thirdweb ConnectButton styling to match our design system */
-[data-testid="connectwalletwidget-connected"] button,
-[data-testid="connectwalletwidget-disconnected"] button,
+/* The connect button, styled to match our design system */
 button[data-connect-wallet],
-.connect-button-container button.tw-connect-wallet,
 button[aria-label*="Connect"] {
   background-color: var(--color-kaiju-pink-deep) !important;
   color: var(--color-kaiju-white) !important;
@@ -599,16 +595,14 @@ button[aria-label*="Connect"] {
   min-height: auto !important;
 }
 
-/* The plain button shown until the wallet code loads is the same size as the
-   real one, so the header does not move when one replaces the other. */
+/* A fixed size, so the header does not move when the button's text changes
+   between "Connect", "Reconnecting…" and an address. */
 .connect-button-standin {
   min-width: 165px;
   height: 50px;
   cursor: pointer;
 }
 
-[data-testid="connectwalletwidget-connected"] button:hover,
-[data-testid="connectwalletwidget-disconnected"] button:hover,
 button[data-connect-wallet]:hover,
 button[aria-label*="Connect"]:hover {
   opacity: 0.9 !important;

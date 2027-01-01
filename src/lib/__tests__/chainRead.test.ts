@@ -7,7 +7,7 @@ import { encodeAggregate3Answer, uint } from './multicallAnswer'
 const HASH = '0x' + 'cd'.repeat(32)
 // Matched by name: each test loads the modules afresh, so the class itself differs.
 const UNAVAILABLE = { name: 'ChainUnavailableError' }
-const PROVIDER = 'https://1.rpc.thirdweb.com/test-client'
+const PROVIDER = 'https://rpc.walletconnect.org/v1/?chainId=eip155:1&projectId=test-client'
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>
 const seen: Array<{ url: string; init?: RequestInit }> = []
@@ -22,7 +22,7 @@ const to = (prefix: string) => seen.filter(request => request.url.startsWith(pre
 
 async function load(clientId = 'test-client') {
   vi.resetModules()
-  vi.stubEnv('NEXT_PUBLIC_THIRDWEB_CLIENT_ID', clientId)
+  vi.stubEnv('NEXT_PUBLIC_REOWN_PROJECT_ID', clientId)
   return import('@/lib/chainRead')
 }
 
@@ -67,7 +67,6 @@ describe('readCalls', () => {
     expect(await readCalls('kaiju', [SELECTOR_TOTAL_SUPPLY])).toEqual([uint(2)])
 
     const [request] = to(PROVIDER)
-    expect(new Headers(request.init?.headers).get('x-client-id')).toBe('test-client')
     const body = JSON.parse(String(request.init?.body))
     expect(body.method).toBe('eth_call')
     expect(body.params[0].to).toBe(MULTICALL3_ADDRESS)

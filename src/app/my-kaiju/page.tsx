@@ -19,7 +19,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import Header from '@/components/layout/Header'
 import SharedConnectButton from '@/components/shared/SharedConnectButton'
-import { useActiveAccount, useActiveWalletConnectionStatus } from 'thirdweb/react'
+import { useWallet } from '@/lib/wallet/store'
 import { walletConfigured } from '@/lib/walletConfig'
 import {
   useBlockchainKaijuSearch,
@@ -281,10 +281,11 @@ function useManualKaijuFetch() {
 /* -------------------------  page component ------------------------ */
 /* ------------------------------------------------------------------ */
 export default function MyKaijuPage() {
-  const account = useActiveAccount()
+  const walletState = useWallet()
+  const account = walletState.address ? { address: walletState.address } : undefined
   const connected = !!account?.address
   // True while a wallet connected on an earlier visit is being restored.
-  const reconnecting = useActiveWalletConnectionStatus() === 'connecting' && !connected
+  const reconnecting = walletState.status === 'restoring'
 
   const { kaijus, loadingDetails, loading: fetching, error, answeredFor, fetchKaijus, clear } = useManualKaijuFetch()
   const loading = fetching || (connected && answeredFor !== account?.address)
