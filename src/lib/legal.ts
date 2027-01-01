@@ -45,13 +45,13 @@ export const DATA_RECIPIENTS: DataRecipient[] = [
     receives: 'Your name, delivery address and contact details.',
   },
   {
-    name: 'thirdweb',
+    name: 'Reown (WalletConnect)',
     purpose: 'Connects your wallet, sends your transactions to Ethereum, and runs the window for adding funds to your wallet.',
     receives:
-      'Your wallet address, IP address and the transactions you ask to make. If you sign in to a wallet with email, phone, a passkey or a social account in the connection window, thirdweb handles those details and holds the wallet made for that sign-in.',
+      'Your wallet address, IP address and the transactions you ask to make, and a record that the connection window was started and that a wallet connected, which Reown uses to count use of its service. If you sign in to a wallet with email or a social account in the connection window, Reown and its wallet provider handle those details and provide the wallet made for that sign-in.',
   },
   {
-    name: 'Card payment providers (Coinbase, Stripe or Transak)',
+    name: 'Card payment providers (offered through Meld)',
     purpose: 'Sell you ETH by card if you choose "Add funds" and pay by card. You pick the provider in that window.',
     receives:
       'The card and identity details you give them, in their own window, and the wallet address the ETH is sent to. We never see or store those details.',
@@ -131,7 +131,7 @@ export const BROWSER_STORAGE: BrowserStorageItem[] = [
   },
   {
     name: 'Wallet connection',
-    purpose: 'Keeps your wallet connected between visits (set by thirdweb).',
+    purpose: 'Keeps your wallet connected between visits (set by this site and by Reown, the wallet service).',
     kept: 'Until you disconnect',
   },
   {

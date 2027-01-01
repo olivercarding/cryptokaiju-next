@@ -16,7 +16,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-The only variable the app cannot start without is `NEXT_PUBLIC_THIRDWEB_CLIENT_ID`. `.env.example` lists every variable, what it is for and what happens when it is missing.
+Wallet connection needs `NEXT_PUBLIC_REOWN_PROJECT_ID`; without it the site runs with minting and payments switched off. `.env.example` lists every variable, what it is for and what happens when it is missing.
 
 The blog and Kaijudex need the Contentful settings; without them those pages show an error and `npm run build` fails. To work on other parts of the site without Contentful access, set `ALLOW_EMPTY_CONTENT=true` in `.env.local`.
 
@@ -34,12 +34,16 @@ The blog and Kaijudex need the Contentful settings; without them those pages sho
 
 CI (`.github/workflows/ci.yml`) runs lint, type-check, tests and a build on every pull request and on `main`.
 
+## Wallet library licence
+
+Wallet connection uses Reown AppKit under the Reown Community License (see `node_modules/@reown/appkit/LICENSE.md`): free below the monthly usage limits stated there, and a paid licence above them. Portions © 2025 Reown, Inc. All Rights Reserved.
+
 ## What the site depends on
 
 | Service | Used for | Where |
 | --- | --- | --- |
-| Ethereum mainnet | Token data, mint price, minting, shipping payments | `src/lib/thirdweb.ts`, `src/lib/services/BlockchainCryptoKaijuService.ts` |
-| thirdweb | Wallet connection and transactions | `src/lib/thirdweb.ts` |
+| Ethereum mainnet | Token data, mint price, minting, shipping payments | `src/lib/merkleMinter.ts`, `src/lib/services/BlockchainCryptoKaijuService.ts` |
+| Reown AppKit | Wallet connection, email and social sign-in, card top-up, transactions | `src/lib/wallet/engine.ts` |
 | Mint claim backend | Reserves a mintable token and its proof before minting | `src/components/home/HeroSection.tsx` (separate repository) |
 | Contentful | Blog posts and Kaijudex batches | `src/lib/contentful.ts` |
 | Airtable | Shipping orders | `src/lib/server/airtableOrders.ts` |

@@ -27,29 +27,35 @@ function handler(text: string, name: string, endMarker: string): string {
   return text.slice(start, end)
 }
 
-describe('the wallet list', () => {
+describe('the connect window', () => {
+  const engine = read('src/lib/wallet/engine.ts')
+
   it('offers sign-in without a wallet first, then wallet apps', async () => {
-    const { SIGN_IN_METHODS, WALLET_APP_IDS, WALLETS } = await import('@/lib/wallets')
-    expect(WALLETS[0].id).toBe('inApp')
-    expect(WALLETS.slice(1).map(wallet => wallet.id)).toEqual([...WALLET_APP_IDS])
-    expect(SIGN_IN_METHODS.slice(0, 2)).toEqual(['email', 'google'])
-    expect(WALLET_APP_IDS).toContain('io.metamask')
-    expect(WALLET_APP_IDS).toContain('walletConnect')
+    const { SOCIAL_SIGN_INS } = await import('@/lib/wallets')
+    expect([...SOCIAL_SIGN_INS]).toEqual(['google', 'apple', 'facebook'])
+    expect(engine).toMatch(/email: true,/)
+    expect(engine).toMatch(/socials: \[\.\.\.SOCIAL_SIGN_INS\],/)
+    expect(engine).toMatch(/emailShowWallets: true,/)
+    expect(engine).toMatch(/connectMethodsOrder: \['email', 'social', 'wallet'\]/)
   })
 
-  it('keeps every sign-in the wallet library offered by default, so no existing wallet is locked out', async () => {
-    const { SIGN_IN_METHODS } = await import('@/lib/wallets')
-    // thirdweb's default list before this site set its own.
-    for (const method of ['email', 'phone', 'google', 'apple', 'facebook', 'passkey']) {
-      expect(SIGN_IN_METHODS).toContain(method)
-    }
+  it('gives a wallet made by signing in an ordinary account, on mainnet only', () => {
+    // The mint list is checked against the address, so it must not be a contract account.
+    expect(engine).toMatch(/defaultAccountTypes: \{ eip155: 'eoa' \}/)
+    expect(engine).toMatch(/networks: \[mainnet\],/)
+    expect(engine).toMatch(/enableNetworkSwitch: false,/)
   })
 
-  it('is what the connect window and the top-up window are given', () => {
-    expect(read('src/components/shared/SharedConnectButton.tsx')).toMatch(/\bwallets: WALLETS\b/)
-    expect(read('src/components/checkout/TopUpDialog.tsx')).toMatch(/connectOptions=\{\{ wallets: WALLETS, appMetadata: APP_METADATA \}\}/)
-    // Nowhere else builds its own list.
-    expect(using(/\b(createWallet|inAppWallet)\(/)).toEqual(['src/lib/wallets.ts'])
+  it("leaves the wallet service's optional usage tracking off", () => {
+    // It still reports that it started and that a wallet connected; the privacy policy says so.
+    expect(engine).toMatch(/analytics: false,/)
+  })
+
+  it('is set up in one file, which is only ever loaded on demand', () => {
+    expect(using(/from '(@reown\/|@wagmi\/|wagmi)/)).toEqual(['src/lib/wallet/engine.ts'])
+    // Everything else may know its types, but only the store loads it, and lazily.
+    expect(using(/^import (?!type )[^\n]*(wallet\/engine|\.\/engine)'/m)).toEqual([])
+    expect(using(/import\('(\.\/engine|@\/lib\/wallet\/engine)'\)/)).toEqual(['src/lib/wallet/store.ts'])
   })
 })
 
@@ -58,8 +64,8 @@ describe('the payment window stays out of the pages that do not open it', () => 
     expect(using(/\b(useSendTransaction|useSendBatchTransaction|TransactionButton|TransactionWidget|CheckoutWidget|PayEmbed)\b/)).toEqual([])
   })
 
-  it('the purchase component is in one file, loaded only when someone opens it', () => {
-    expect(using(/\bBuyWidget\b/)).toEqual(['src/components/checkout/TopUpDialog.tsx'])
+  it('the purchase window is opened from one file, loaded only when someone opens it', () => {
+    expect(using(/\.openTopUp\(\)/)).toEqual(['src/components/checkout/TopUpDialog.tsx'])
     const importers = using(/(from |import\()'@\/components\/checkout\/TopUpDialog'/)
     expect(importers).toEqual(['src/app/success/page.tsx', 'src/components/home/HeroSection.tsx'])
     for (const path of importers) {
@@ -70,13 +76,14 @@ describe('the payment window stays out of the pages that do not open it', () => 
     }
   })
 
-  it('the top-up buys ETH on mainnet for the connected wallet, by card or crypto', () => {
+  it('the top-up says how much is needed, and reads the balance again when the purchase window closes', () => {
     const dialog = read('src/components/checkout/TopUpDialog.tsx')
-    expect(dialog).toMatch(/chain=\{ethereum\}/)
-    expect(dialog).toMatch(/paymentMethods=\{\['card', 'crypto'\]\}/)
-    expect(dialog).toMatch(/tokenEditable=\{false\}/)
-    // The ETH goes to the buyer: no other receiver and no other token is set.
-    expect(dialog).not.toMatch(/receiverAddress|tokenAddress/)
+    // The wallet service's purchase window cannot be given the amount, so this one shows it.
+    expect(dialog).toMatch(/<strong data-top-up-amount>\{amountEth\} ETH<\/strong>/)
+    expect(dialog).toMatch(/Choose ETH on the Ethereum network there[\s\S]{0,60}buy at least \{amountEth\} ETH/)
+    // It does not say when a purchase finished either: closing it re-reads the balance.
+    expect(dialog).toMatch(/wallet\.onWindowClosed\(\(\) => \{\s*setVisited\(true\)\s*onFunded\(\)/)
+    expect(read('src/lib/wallet/engine.ts')).toMatch(/openTopUp: \(\) => appKit\.open\(\{ view: 'OnRampProviders' \}\)/)
   })
 
   it('the home page is held to the same size budget as a page that only reads', () => {
@@ -87,64 +94,129 @@ describe('the payment window stays out of the pages that do not open it', () => 
 })
 
 describe('sendOnMainnet', () => {
+  const CONFIG = { name: 'wagmi config' }
   const sendTransaction = vi.fn()
+  const switchChain = vi.fn()
+  const getAccount = vi.fn()
+  const waitForTransactionReceipt = vi.fn()
+  const transaction = { to: '0x1', value: BigInt(5) } as const
+
   beforeEach(() => {
     vi.resetModules()
-    sendTransaction.mockReset()
-    sendTransaction.mockResolvedValue({ transactionHash: '0xabc' })
-    vi.doMock('thirdweb', () => ({ sendTransaction }))
-  })
-  const transaction = { to: '0x1' } as never
-  const account = { address: '0x2' }
-  const walletOn = (chainId: number | undefined, withAccount = true) => {
-    const state = { chainId }
-    return {
-      switched: [] as number[],
-      getChain: () => (state.chainId === undefined ? undefined : { id: state.chainId }),
-      getAccount: () => (withAccount ? account : undefined),
-      async switchChain(this: { switched: number[] }, chain: { id: number }) {
-        this.switched.push(chain.id)
-        state.chainId = chain.id
+    vi.stubEnv('NEXT_PUBLIC_REOWN_PROJECT_ID', 'test-project')
+    for (const mock of [sendTransaction, switchChain, getAccount, waitForTransactionReceipt]) mock.mockReset()
+    sendTransaction.mockResolvedValue('0xabc')
+    getAccount.mockReturnValue({ address: '0x2', chainId: 1 })
+    vi.doMock('@wagmi/core', () => ({ getAccount, sendTransaction, switchChain, waitForTransactionReceipt }))
+    vi.doMock('@reown/appkit/networks', () => ({ mainnet: { id: 1 } }))
+    vi.doMock('@reown/appkit-adapter-wagmi', () => ({
+      WagmiAdapter: class {
+        wagmiConfig = CONFIG
       },
-    }
-  }
+    }))
+    vi.doMock('@reown/appkit', () => ({
+      createAppKit: () => ({
+        getAccount: () => undefined,
+        subscribeAccount: () => () => undefined,
+        ready: async () => undefined,
+        open: async () => undefined,
+        getState: () => ({ open: false }),
+        subscribeState: () => () => undefined,
+      }),
+    }))
+  })
 
-  it('sends from the connected account and returns the hash', async () => {
+  it('sends from the connected account on mainnet and returns the hash', async () => {
     const { sendOnMainnet } = await import('@/lib/sendOnMainnet')
-    const wallet = walletOn(1)
-    expect(await sendOnMainnet(wallet as never, transaction)).toEqual({ transactionHash: '0xabc' })
-    expect(wallet.switched).toEqual([])
-    expect(sendTransaction).toHaveBeenCalledWith({ account, transaction })
+    expect(await sendOnMainnet(transaction)).toEqual({ transactionHash: '0xabc' })
+    expect(switchChain).not.toHaveBeenCalled()
+    expect(sendTransaction).toHaveBeenCalledWith(CONFIG, { ...transaction, chainId: 1 })
   })
 
   it('asks a wallet on another network to switch to Ethereum first', async () => {
+    getAccount.mockReturnValue({ address: '0x2', chainId: 137 })
     const { sendOnMainnet } = await import('@/lib/sendOnMainnet')
-    const wallet = walletOn(137)
-    await sendOnMainnet(wallet as never, transaction)
-    expect(wallet.switched).toEqual([1])
+    await sendOnMainnet(transaction)
+    expect(switchChain).toHaveBeenCalledWith(CONFIG, { chainId: 1 })
     expect(sendTransaction).toHaveBeenCalledTimes(1)
   })
 
   it('sends nothing when the switch is refused', async () => {
+    getAccount.mockReturnValue({ address: '0x2', chainId: 137 })
+    switchChain.mockRejectedValue(new Error('User rejected'))
     const { sendOnMainnet } = await import('@/lib/sendOnMainnet')
-    const wallet = { ...walletOn(137), switchChain: async () => { throw new Error('User rejected') } }
-    await expect(sendOnMainnet(wallet as never, transaction)).rejects.toThrow('User rejected')
+    await expect(sendOnMainnet(transaction)).rejects.toThrow('User rejected')
     expect(sendTransaction).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['no wallet', undefined],
-    ['a wallet with no account', walletOn(1, false)],
-  ])('refuses with %s', async (_name, wallet) => {
+  it('refuses with no connected account', async () => {
+    getAccount.mockReturnValue({ address: undefined, chainId: undefined })
     const { sendOnMainnet } = await import('@/lib/sendOnMainnet')
-    await expect(sendOnMainnet(wallet as never, transaction)).rejects.toMatchObject({ name: 'WalletNotReadyError' })
+    await expect(sendOnMainnet(transaction)).rejects.toMatchObject({ name: 'WalletNotReadyError' })
     expect(sendTransaction).not.toHaveBeenCalled()
   })
 
   it('passes a refusal by the wallet on to the caller', async () => {
     sendTransaction.mockRejectedValue(new Error('insufficient funds'))
     const { sendOnMainnet } = await import('@/lib/sendOnMainnet')
-    await expect(sendOnMainnet(walletOn(1) as never, transaction)).rejects.toThrow('insufficient funds')
+    await expect(sendOnMainnet(transaction)).rejects.toThrow('insufficient funds')
+  })
+
+  it('refuses, without loading the wallet library, when the site has no wallet project ID', async () => {
+    vi.stubEnv('NEXT_PUBLIC_REOWN_PROJECT_ID', '')
+    const { sendOnMainnet } = await import('@/lib/sendOnMainnet')
+    await expect(sendOnMainnet(transaction)).rejects.toMatchObject({ name: 'WalletUnavailableError' })
+    expect(sendTransaction).not.toHaveBeenCalled()
+  })
+
+  it('reports whether a sent transaction succeeded', async () => {
+    waitForTransactionReceipt.mockResolvedValue({ status: 'reverted', blockNumber: BigInt(1) })
+    const { waitForMainnetReceipt } = await import('@/lib/sendOnMainnet')
+    expect(await waitForMainnetReceipt('0xabc')).toEqual({ status: 'reverted' })
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(CONFIG, { hash: '0xabc', chainId: 1 })
+  })
+})
+
+describe('the wallet state the pages see', () => {
+  it('is connected only with an address', async () => {
+    const { walletStateFrom } = await import('@/lib/wallet/engine')
+    expect(walletStateFrom({ isConnected: true, address: '0xA' }, true, false)).toEqual({ address: '0xA', status: 'connected' })
+    expect(walletStateFrom({ isConnected: true }, true, false)).toEqual({ address: null, status: 'disconnected' })
+    expect(walletStateFrom(undefined, true, false)).toEqual({ address: null, status: 'disconnected' })
+  })
+
+  it('shows an earlier connection as being restored until the library has finished starting', async () => {
+    const { walletStateFrom } = await import('@/lib/wallet/engine')
+    expect(walletStateFrom({ isConnected: false, status: 'disconnected' }, false, true).status).toBe('restoring')
+    expect(walletStateFrom({ isConnected: false, status: 'disconnected' }, true, true).status).toBe('disconnected')
+    // Nothing to restore: a first-time visitor is never told "reconnecting".
+    expect(walletStateFrom({ isConnected: false, status: 'disconnected' }, false, false).status).toBe('disconnected')
+    expect(walletStateFrom({ isConnected: false, status: 'reconnecting' }, true, false).status).toBe('restoring')
+  })
+
+  it('remembers a connection in this browser and forgets it on disconnect', async () => {
+    const { CONNECTED_KEY, hasStoredWalletConnection, rememberWalletConnection } = await import('@/lib/walletSession')
+    const values = new Map<string, string>()
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) }
+    expect(hasStoredWalletConnection(storage)).toBe(false)
+    rememberWalletConnection(storage, true)
+    expect(values.get(CONNECTED_KEY)).toBe('1')
+    expect(hasStoredWalletConnection(storage)).toBe(true)
+    rememberWalletConnection(storage, false)
+    expect(hasStoredWalletConnection(storage)).toBe(false)
+    // Blocked storage never breaks the page.
+    const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+    expect(hasStoredWalletConnection(blocked)).toBe(false)
+    expect(() => rememberWalletConnection(blocked, true)).not.toThrow()
+    expect(hasStoredWalletConnection(null)).toBe(false)
+  })
+
+  it('starts with no wallet and takes each change', async () => {
+    vi.resetModules()
+    const { getWalletState, setWalletState } = await import('@/lib/wallet/store')
+    expect(getWalletState()).toEqual({ address: null, status: 'idle' })
+    setWalletState({ address: '0xabc', status: 'connected' })
+    expect(getWalletState()).toEqual({ address: '0xabc', status: 'connected' })
   })
 })
 
@@ -196,8 +268,8 @@ describe('the shipping payment', () => {
   })
 
   it('sends exactly the amount that was checked and shown', () => {
-    expect(pay).toMatch(/const amountWei = toWei\(totalCostETH\.toFixed\(6\)\)/)
-    expect(pay).toMatch(/value: amountWei,/)
+    expect(pay).toMatch(/const amountWei = parseEther\(totalCostETH\.toFixed\(6\)\)/)
+    expect(pay).toMatch(/const transaction = \{ to: PAYMENT_ADDRESS as `0x\$\{string\}`, value: amountWei \}/)
   })
 
   it('stores the payment before anything else once it is sent, and never says "not charged" after that', () => {
@@ -221,7 +293,7 @@ describe('the funds panel', () => {
   const panel = read('src/components/checkout/FundsPanel.tsx')
 
   it('does not load the wallet library', () => {
-    expect(panel).not.toMatch(/from ['"]thirdweb/)
+    expect(panel).not.toMatch(/from ['"](@reown|@wagmi|wagmi|viem|@\/lib\/wallet)/)
   })
 
   it('shows a shortfall only from a balance that was read', () => {

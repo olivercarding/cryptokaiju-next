@@ -1,9 +1,13 @@
 // src/components/shared/SharedConnectButton.tsx
 'use client'
 
-import { ConnectButton, type ConnectButtonProps } from 'thirdweb/react'
-import { thirdwebClient } from '@/lib/thirdweb'
-import { APP_METADATA, WALLETS } from '@/lib/wallets'
+// The site's wallet button. It is an ordinary button: the wallet library is
+// loaded when someone points at, focuses or presses it, and its window opens
+// as soon as it is ready. Connected, it shows the wallet's address and opens
+// the account window (balance, disconnect, add funds).
+import { useState } from 'react'
+import { walletConfigured } from '@/lib/walletConfig'
+import { getWalletState, loadWallet, useWallet } from '@/lib/wallet/store'
 
 interface SharedConnectButtonProps {
   className?: string
@@ -11,14 +15,17 @@ interface SharedConnectButtonProps {
   variant?: 'header' | 'inline'
 }
 
-export default function SharedConnectButton({
-  className,
-  label = 'Connect Wallet',
-  variant = 'inline',
-}: SharedConnectButtonProps) {
-  // Built without a wallet client ID: say so in place of the button. Pages
+export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`
+
+export default function SharedConnectButton({ className, label, variant = 'inline' }: SharedConnectButtonProps) {
+  const { address, status } = useWallet()
+  const [opening, setOpening] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  // Built without a wallet project ID: say so in place of the button. Pages
   // that only read the blockchain are not affected.
-  if (!thirdwebClient) {
+  if (!walletConfigured) {
+    if (variant === 'header') return null
     return (
       <div className={className}>
         <p role="status" data-wallet-unavailable className="inline-block rounded-xl border border-current px-4 py-2 text-sm font-medium opacity-80">
@@ -28,59 +35,54 @@ export default function SharedConnectButton({
     )
   }
 
-  /* ------------------------------------------------------------------ */
-  /* literal helpers so TS keeps union types rather than widening        */
-  /* ------------------------------------------------------------------ */
-  const theme: 'dark' | 'light' = variant === 'header' ? 'dark' : 'light'
-  const size: 'compact' | 'wide' = variant === 'header' ? 'compact' : 'wide'
-
-  /* ------------------------------------------------------------------ */
-  /* config handed to <ConnectButton>                                    */
-  /* ------------------------------------------------------------------ */
-  const sharedConfig: ConnectButtonProps = {
-    client: thirdwebClient,
-    theme,
-    autoConnect: true, // <-- correctly placed at top level
-
-    connectModal: {
-      size,
-      title: 'Connect to CryptoKaiju',
-      showThirdwebBranding: false,
-      welcomeScreen: {
-        title: 'Welcome to CryptoKaiju',
-        subtitle:
-          'Sign in with email or connect a wallet to mint mystery boxes and view your collection',
-      },
-    },
-
-    appMetadata: APP_METADATA,
-    // Stated here, not left to the library's defaults: a wallet made by
-    // signing in with email or a social account first, then wallet apps.
-    wallets: WALLETS,
-
-    // Extra styling only for the inline button
-    connectButton:
-      variant === 'inline'
-        ? {
-            label,
-            style: {
-              background: 'linear-gradient(135deg, #ff6b9d 0%, #ff8cc8 100%)',
-              color: 'white',
-              border: 'none',
-              borderRadius: '12px',
-              padding: '12px 24px',
-              fontSize: '16px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              minWidth: '160px',
-            },
-          }
-        : undefined,
+  const preload = () => {
+    loadWallet().catch(() => undefined)
   }
+
+  const press = async () => {
+    setOpening(true)
+    setFailed(false)
+    try {
+      const wallet = await loadWallet()
+      if (getWalletState().status === 'connected') await wallet.openAccount()
+      else await wallet.openConnect()
+    } catch (error) {
+      console.error('The wallet window did not open:', error)
+      setFailed(true)
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  const text = address
+    ? shortAddress(address)
+    : status === 'restoring'
+      ? 'Reconnecting…'
+      : opening
+        ? 'Connecting…'
+        : (label ?? (variant === 'header' ? 'Connect' : 'Connect Wallet'))
 
   return (
     <div className={className}>
-      <ConnectButton {...sharedConfig} />
+      <button
+        type="button"
+        data-connect-wallet
+        data-wallet-state={status}
+        className={variant === 'header' ? 'connect-button-standin' : 'min-w-[160px] cursor-pointer'}
+        aria-busy={opening || status === 'restoring' || undefined}
+        aria-label={address ? `Wallet ${shortAddress(address)}: open account` : undefined}
+        onPointerEnter={preload}
+        onFocus={preload}
+        onTouchStart={preload}
+        onClick={press}
+      >
+        {text}
+      </button>
+      {failed && (
+        <p role="alert" className="mt-2 text-sm">
+          The wallet window could not be opened. Check your connection and try again.
+        </p>
+      )}
     </div>
   )
 }

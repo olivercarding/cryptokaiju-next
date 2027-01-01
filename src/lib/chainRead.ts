@@ -4,10 +4,10 @@
 // Every read is tried in two places:
 //   1. this site's own endpoints (/api/chain/...), which use the project's
 //      connection and fall back to public nodes;
-//   2. if that gives no answer and a wallet client ID is set, the wallet
+//   2. if that gives no answer and a wallet project ID is set, the wallet
 //      provider's connection.
 // So a page that reads the chain keeps working when either one is down, and
-// when the site is built without a wallet client ID. If neither answers the
+// when the site is built without a wallet project ID. If neither answers the
 // read fails with ChainUnavailableError: callers show "could not check", never
 // "not found" and never a made-up number.
 
@@ -23,7 +23,7 @@ import {
 } from '@/lib/kaijuAbi'
 import { ChainUnavailableError, withTimeout } from '@/lib/kaijuLookup'
 import { shapeReceipt, type ReceiptLike } from '@/lib/mintLookup'
-import { THIRDWEB_CLIENT_ID } from '@/lib/walletConfig'
+import { REOWN_PROJECT_ID } from '@/lib/walletConfig'
 
 const SITE_TIMEOUT_MS = 6_000
 const PROVIDER_TIMEOUT_MS = 8_000
@@ -31,7 +31,8 @@ const PROVIDER_TIMEOUT_MS = 8_000
 export const READ_URL = '/api/chain/read/'
 export const STATS_URL = '/api/chain/stats/'
 /** The wallet provider's Ethereum mainnet endpoint. */
-export const providerUrl = (clientId: string) => `https://1.rpc.thirdweb.com/${clientId}`
+export const providerUrl = (projectId: string) =>
+  `https://rpc.walletconnect.org/v1/?chainId=eip155:1&projectId=${encodeURIComponent(projectId)}`
 
 /** Fetches JSON, giving up (and cancelling the request) after `ms`. Throws on any non-2xx answer. */
 async function requestJson(url: string, init: RequestInit, ms: number): Promise<unknown> {
@@ -59,10 +60,10 @@ const askSite = (request: unknown) => requestJson(READ_URL, postJson(request), S
 
 /** One JSON-RPC call through the wallet provider. Throws when it is not set up or gives no result. */
 async function askProvider(method: string, params: unknown[]): Promise<unknown> {
-  if (!THIRDWEB_CLIENT_ID) throw new ChainUnavailableError()
+  if (!REOWN_PROJECT_ID) throw new ChainUnavailableError()
   const body = (await requestJson(
-    providerUrl(THIRDWEB_CLIENT_ID),
-    postJson({ jsonrpc: '2.0', id: 1, method, params }, { 'x-client-id': THIRDWEB_CLIENT_ID }),
+    providerUrl(REOWN_PROJECT_ID),
+    postJson({ jsonrpc: '2.0', id: 1, method, params }),
     PROVIDER_TIMEOUT_MS
   )) as { result?: unknown } | null
   if (!body || body.result === undefined) throw new ChainUnavailableError('No result from the provider')
