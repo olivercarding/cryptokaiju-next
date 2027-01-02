@@ -3,7 +3,7 @@
 // client components.
 
 export const CLAIM_API_URL =
-  process.env.NEXT_PUBLIC_CLAIM_API_URL || 'https://us-central1-merkle-minter.cloudfunctions.net/claim'
+  process.env.NEXT_PUBLIC_CLAIM_API_URL || 'https://us-central1-cryptokaiju-claim.cloudfunctions.net/claim'
 
 const sibling = (name: string): string | null =>
   /\/claim\/?$/.test(CLAIM_API_URL) ? CLAIM_API_URL.replace(/\/claim\/?$/, `/${name}`) : null
