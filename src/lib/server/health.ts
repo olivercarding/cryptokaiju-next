@@ -3,9 +3,10 @@
 // names each dependency and its state only: no settings, addresses or error
 // text. Server only.
 
+import { unstable_cache } from 'next/cache'
 import { CLAIM_HEALTH_URL } from '@/lib/claimService'
 import { checkContentful, hasContentfulSettings } from '@/lib/contentful'
-import { checkOrderStore, isOrderStoreConfigured } from './airtableOrders'
+import { checkOrderStore, isOrderStoreConfigured, OrderStoreError } from './airtableOrders'
 import { rpcCall } from './ethRpc'
 
 export type CheckState = 'ok' | 'failing' | 'not_configured'
@@ -82,14 +83,62 @@ async function expectOk(url: string, init: RequestInit): Promise<CheckState> {
   return 'ok'
 }
 
+/* ------------------------------ orders table ------------------------------ */
+
+// Airtable counts every request against a monthly allowance (1,000 on the free
+// plan), and this page may be polled every minute by an uptime monitor. So the
+// orders table is read at most once in each six-hour window while it is
+// healthy, and once in each quarter-hour window while it is not, and every
+// server instance shares that one answer. The shipping page does its own live
+// check before it takes a payment, so buyers never depend on this one.
+const ORDERS_OK_WINDOW_MS = 6 * 60 * 60_000
+const ORDERS_RETRY_WINDOW_MS = 15 * 60_000
+const ORDERS_ANSWER_KEPT_SECONDS = 24 * 60 * 60
+
+/** What one read of the orders table found. Never includes the error text. */
+export interface OrdersProbe {
+  ok: boolean
+  status: number | null
+}
+
+/** Runs `read` once per key and gives every caller, on every server instance, the same answer. */
+export type SharedAnswer = (key: string[], read: () => Promise<OrdersProbe>) => Promise<OrdersProbe>
+
+async function readOrdersTable(): Promise<OrdersProbe> {
+  try {
+    await checkOrderStore(AbortSignal.timeout(CHECK_TIMEOUT_MS - 2000))
+    return { ok: true, status: null }
+  } catch (error) {
+    return { ok: false, status: error instanceof OrderStoreError ? error.status : null }
+  }
+}
+
+const frameworkSharedAnswer: SharedAnswer = (key, read) =>
+  unstable_cache(read, key, { revalidate: ORDERS_ANSWER_KEPT_SECONDS })()
+
+export function createOrdersCheck(
+  shared: SharedAnswer = frameworkSharedAnswer,
+  nowMs: () => number = Date.now,
+  read: () => Promise<OrdersProbe> = readOrdersTable
+): HealthCheck {
+  return async () => {
+    if (!isOrderStoreConfigured()) return 'not_configured'
+    const now = nowMs()
+    let probe = await shared(['health-orders', 'ok-window', String(Math.floor(now / ORDERS_OK_WINDOW_MS))], read)
+    if (!probe.ok) {
+      // It failed earlier in this six-hour window. Look again, but no more
+      // than once a quarter of an hour, so a fix shows up without a long wait.
+      probe = await shared(['health-orders', 'retry-window', String(Math.floor(now / ORDERS_RETRY_WINDOW_MS))], read)
+    }
+    if (!probe.ok) throw Object.assign(new Error('orders table could not be read'), { status: probe.status ?? undefined })
+    return 'ok'
+  }
+}
+
 /** The site's dependencies. Each check is one cheap read. */
 export const DEPENDENCY_CHECKS: Record<string, HealthCheck> = {
   // Airtable: where paid shipping orders are saved.
-  orders: async signal => {
-    if (!isOrderStoreConfigured()) return 'not_configured'
-    await checkOrderStore(signal)
-    return 'ok'
-  },
+  orders: createOrdersCheck(),
 
   // Contentful: blog and Kaijudex content.
   content: async () => {

@@ -70,25 +70,50 @@ async function listRecords(config: AirtableConfig, formula: string, maxRecords: 
   return body.records ?? []
 }
 
+export interface ExistingOrders {
+  /** Order number already saved for this payment, if any. Makes saving idempotent, so the page can retry safely. */
+  samePayment: string | null
+  /** Other saved orders that already list any of these NFC IDs. */
+  sameItems: string[]
+}
+
+function lowerText(value: unknown): string {
+  return typeof value === 'string' ? value.toLowerCase() : ''
+}
+
 /**
- * Order number already saved for this payment, if any. Makes saving idempotent
- * so the client can safely retry after a failed save.
+ * Answers, in one read, the two questions asked before an order is saved: is
+ * this payment already on an order (a retry), and do any of these NFC IDs
+ * already have one? Airtable counts every request against a monthly
+ * allowance, so the two share a request.
  */
-export async function findOrderByTransaction(transactionHash: string): Promise<string | null> {
+export async function findExistingOrders(transactionHash: string, nfcIds: string[]): Promise<ExistingOrders> {
   const config = getConfig()
-  const hash = formulaString(transactionHash)
+  const txHash = transactionHash.toLowerCase()
+  const hash = formulaString(txHash)
+  const inNotes = `FIND(${hash}, LOWER({Special Instructions}&''))>0`
+  const itemClauses = nfcIds.map(id => `FIND(${formulaString(id.toLowerCase())}, LOWER({NFC IDs}&''))>0`)
   const formulas = [
-    `OR(LOWER({Transaction Hash}&'')=${hash}, FIND(${hash}, LOWER({Special Instructions}&''))>0)`,
+    `OR(${[`LOWER({Transaction Hash}&'')=${hash}`, inNotes, ...itemClauses].join(', ')})`,
     // Fallback for a table that has no "Transaction Hash" column yet.
-    `FIND(${hash}, LOWER({Special Instructions}&''))>0`,
+    `OR(${[inNotes, ...itemClauses].join(', ')})`,
   ]
 
   let lastError: unknown
   for (const formula of formulas) {
     try {
-      const records = await listRecords(config, formula, 1)
-      const orderNumber = records[0]?.fields['Order Number']
-      return typeof orderNumber === 'string' ? orderNumber : null
+      const records = await listRecords(config, formula, 20)
+      let samePayment: string | null = null
+      const sameItems: string[] = []
+      for (const { fields } of records) {
+        const orderNumber = fields['Order Number']
+        if (typeof orderNumber !== 'string') continue
+        const isThisPayment =
+          lowerText(fields['Transaction Hash']) === txHash || lowerText(fields['Special Instructions']).includes(txHash)
+        if (isThisPayment) samePayment ??= orderNumber
+        else if (!sameItems.includes(orderNumber)) sameItems.push(orderNumber)
+      }
+      return { samePayment, sameItems }
     } catch (error) {
       lastError = error
       // 422 means the formula names a column the table does not have.
@@ -96,17 +121,6 @@ export async function findOrderByTransaction(transactionHash: string): Promise<s
     }
   }
   throw lastError
-}
-
-/** Order numbers of existing orders that already list any of these NFC IDs. */
-export async function findOrdersForNfcIds(nfcIds: string[]): Promise<string[]> {
-  if (nfcIds.length === 0) return []
-  const config = getConfig()
-  const clauses = nfcIds.map(id => `FIND(${formulaString(id.toLowerCase())}, LOWER({NFC IDs}&''))>0`)
-  const records = await listRecords(config, `OR(${clauses.join(', ')})`, 5)
-  return records
-    .map(record => record.fields['Order Number'])
-    .filter((value): value is string => typeof value === 'string')
 }
 
 /** The subset of these NFC IDs that already appear on a saved order. */

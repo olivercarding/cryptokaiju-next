@@ -17,7 +17,7 @@ function json(body: OrderCheckResponse | { error: string }, status = 200) {
 }
 
 export async function POST(request: NextRequest) {
-  if (isRateLimited(`orders-check:${getClientKey(request.headers)}`, 30, 60_000)) {
+  if (isRateLimited(`orders-check:${getClientKey(request.headers)}`, 10, 60_000)) {
     return json({ error: 'Too many requests. Please wait a minute and try again.' }, 429)
   }
 

@@ -41,6 +41,11 @@ function paidState(overrides: Partial<FakeNetworkState> = {}) {
   })
 }
 
+/** Requests made to the order store, as "GET" or "POST". */
+function storeCalls(state: FakeNetworkState) {
+  return state.calls.filter(call => call.url.includes('api.airtable.com')).map(call => call.method)
+}
+
 function useNetwork(state: FakeNetworkState, configured = true) {
   vi.stubGlobal('fetch', createFetch(state))
   vi.stubEnv('AIRTABLE_BASE_ID', configured ? 'appTest' : '')
@@ -76,6 +81,13 @@ describe('POST /api/orders', () => {
     expect(state.airtableRecords[0].NFTs).toContain('Token #7')
   })
 
+  it('uses two order-store requests for an order: one read, one write', async () => {
+    const state = paidState()
+    useNetwork(state)
+    await post(body())
+    expect(storeCalls(state)).toEqual(['GET', 'POST'])
+  })
+
   it('returns the existing order when the same payment is submitted again', async () => {
     const state = paidState()
     useNetwork(state)
@@ -84,6 +96,8 @@ describe('POST /api/orders', () => {
     expect(second.status).toBe(200)
     expect(second.json).toMatchObject({ orderNumber: first.json.orderNumber, duplicate: true })
     expect(state.airtableRecords).toHaveLength(1)
+    // The retry costs one read and writes nothing.
+    expect(storeCalls(state)).toEqual(['GET', 'POST', 'GET'])
   })
 
   it('saves an underpaid order as Needs Review rather than losing it', async () => {
@@ -131,6 +145,13 @@ describe('POST /api/orders', () => {
     expect(state.airtableRecords).toHaveLength(0)
   })
 
+  it('does not touch the order store while the payment is unconfirmed, however often the page asks', async () => {
+    const state = paidState({ transactions: { [TX]: shippingPayment(WALLET, 0.004, 'pending') } })
+    useNetwork(state)
+    for (let i = 0; i < 5; i++) await post(body())
+    expect(storeCalls(state)).toEqual([])
+  })
+
   it.each([
     ['a payment from another wallet', { [TX]: shippingPayment(OTHER, 0.004) }, 'payment_invalid'],
     ['a transaction to another address', { [TX]: { ...shippingPayment(WALLET, 0.004), to: OTHER } }, 'payment_invalid'],
@@ -143,6 +164,7 @@ describe('POST /api/orders', () => {
     expect(json.code).toBe(code)
     expect(json.retryable).toBeUndefined()
     expect(state.airtableRecords).toHaveLength(0)
+    expect(storeCalls(state)).toEqual([])
   })
 
   it('asks for a retry when the chain cannot be read', async () => {

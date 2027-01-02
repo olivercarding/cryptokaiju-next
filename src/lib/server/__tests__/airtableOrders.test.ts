@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildOrderFields,
   createOrder,
-  findOrderByTransaction,
+  findExistingOrders,
   formulaString,
   OrderStoreConfigError,
   OrderStoreError,
@@ -118,26 +118,51 @@ describe('createOrder', () => {
   })
 })
 
-describe('findOrderByTransaction', () => {
-  it('finds an order saved with the payment columns', async () => {
+describe('findExistingOrders', () => {
+  const NFC_ID = input.order.mintedNFTs[0].nfcId
+  const OTHER_TX = '0x' + '22'.repeat(32)
+
+  it('finds the order already saved for a payment', async () => {
     const state = createState()
     useNetwork(state)
     await createOrder(input)
-    expect(await findOrderByTransaction(TX)).toBe('CK-TEST-1')
-    expect(await findOrderByTransaction('0x' + '22'.repeat(32))).toBeNull()
+    expect(await findExistingOrders(TX, [NFC_ID])).toEqual({ samePayment: 'CK-TEST-1', sameItems: [] })
+    expect(await findExistingOrders(TX.toUpperCase().replace('0X', '0x'), [])).toMatchObject({ samePayment: 'CK-TEST-1' })
+  })
+
+  it('lists an earlier order for the same NFC ID under a different payment', async () => {
+    const state = createState()
+    useNetwork(state)
+    await createOrder(input)
+    expect(await findExistingOrders(OTHER_TX, [NFC_ID])).toEqual({ samePayment: null, sameItems: ['CK-TEST-1'] })
+    expect(await findExistingOrders(OTHER_TX, ['04ffffff'])).toEqual({ samePayment: null, sameItems: [] })
+  })
+
+  it('answers both questions with one request', async () => {
+    const state = createState()
+    useNetwork(state)
+    await createOrder(input)
+    state.calls.length = 0
+    await findExistingOrders(OTHER_TX, [NFC_ID, '04ffffff'])
+    expect(state.calls).toHaveLength(1)
   })
 
   it('finds an order saved with the original columns only', async () => {
     const state = createState({ airtableColumns: new Set(LEGACY_COLUMNS) })
     useNetwork(state)
     await createOrder(input)
-    expect(await findOrderByTransaction(TX)).toBe('CK-TEST-1')
+    expect(await findExistingOrders(TX, [NFC_ID])).toEqual({ samePayment: 'CK-TEST-1', sameItems: [] })
+  })
+
+  it('passes on a refusal from Airtable', async () => {
+    useNetwork(createState({ airtableStatus: 403 }))
+    await expect(findExistingOrders(TX, [NFC_ID])).rejects.toBeInstanceOf(OrderStoreError)
   })
 
   it('encodes the formula in the request URL', async () => {
     const state = createState()
     useNetwork(state)
-    await findOrderByTransaction(TX)
+    await findExistingOrders(TX, ["04'a1"])
     const url = state.calls[0].url
     expect(url).toContain('filterByFormula=')
     expect(url).not.toContain("'")
