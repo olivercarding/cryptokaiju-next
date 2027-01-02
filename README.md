@@ -73,6 +73,19 @@ Airtable columns used: `Order Number`, `Status`, `Customer Name`, `Email`, `Phon
 
 Shipping rates live in `src/lib/shipping.ts` and are shared by the page and the API.
 
+## Setting up a batch
+
+`/admin/batch/` sets up a new release without the command line. Only wallets listed in `ADMIN_WALLETS` can sign in; they do it by signing a message, and the list is checked again on every request.
+
+1. **Kind of release.** Open (first come, first served, minted from the home page) or gated (each Kaiju reserved for the wallet in a `recipient` column). The contract keeps one list of each.
+2. **Spreadsheet.** One row per Kaiju, as CSV. Every problem is listed by row and column before anything is published.
+3. **Images.** The image column holds an IPFS address, or the name of a file uploaded on the page.
+4. **Publish.** Pins each Kaiju's metadata and then the list (`src/lib/batch/`). The list is the same format the original generator scripts wrote, and the tests compare the two.
+5. **Mint contract.** Pause, set the list, set the price, unpause. Each is a transaction the contract owner approves in their own wallet; the site holds no key that can change the contract.
+6. **Claim service.** For an open release, asks the claim service to load the new list (needs `CLAIM_ADMIN_TOKEN`).
+
+The settings it needs are in `.env.example`.
+
 ## When a service fails
 
 - **Content (Contentful):** a failed read is an error, never "no content". Pages that are already published keep their last good copy, and a build stops instead of publishing an empty blog or Kaijudex.

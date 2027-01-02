@@ -107,13 +107,14 @@ describe('the wallet service is optional for loading the site', () => {
     vi.unstubAllEnvs()
   })
 
-  it('only the wallet button, minting, the shipping payment and adding funds use the wallet service', () => {
+  it('only the wallet button, minting, the shipping payment, adding funds and the batch admin tool use the wallet service', () => {
     const users = source
       .filter(file => importsOf(file.text).includes('@/lib/thirdweb'))
       .map(file => file.path)
       .sort()
     expect(users).toEqual([
       'src/app/success/page.tsx',
+      'src/components/admin/BatchTool.tsx',
       'src/components/checkout/TopUpDialog.tsx',
       'src/components/home/HeroSection.tsx',
       'src/components/shared/SharedConnectButton.tsx',

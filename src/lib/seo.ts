@@ -128,6 +128,12 @@ export const seoPages: Record<string, SEOConfig> = {
     description: 'Enter shipping details for the physical collectibles that come with your CryptoKaiju.',
     index: false,
   },
+
+  '/admin/batch': {
+    title: 'Batch Admin',
+    description: 'Sign-in page for setting up a new batch of CryptoKaiju.',
+    index: false,
+  },
 }
 
 // Generate metadata for any page

@@ -121,6 +121,7 @@ describe('page metadata', () => {
   it('keeps the wallet collection and the shipping form out of search results', () => {
     expect(generatePageMetadata('/my-kaiju').robots).toEqual({ index: false, follow: true })
     expect(generatePageMetadata('/success').robots).toEqual({ index: false, follow: true })
+    expect(generatePageMetadata('/admin/batch').robots).toEqual({ index: false, follow: true })
     expect(generatePageMetadata('/nft').robots).toMatchObject({ index: true })
     expect(generatePageMetadata('/terms').robots).toMatchObject({ index: true })
   })
@@ -155,9 +156,9 @@ describe('robots.txt and the sitemap', () => {
     const rule = Array.isArray(rules.rules) ? rules.rules[0] : rules.rules
     expect(rule.allow).toBe('/')
     const disallowed = ([] as string[]).concat(rule.disallow ?? [])
-    expect(disallowed).toEqual(['/api/orders/', '/api/opensea/', '/api/health/'])
+    expect(disallowed).toEqual(['/api/orders/', '/api/opensea/', '/api/health/', '/api/admin/'])
     // A page marked noindex must stay crawlable, or the mark is never seen.
-    for (const path of ['/my-kaiju/', '/success/', '/api/ipfs/']) {
+    for (const path of ['/my-kaiju/', '/success/', '/admin/batch/', '/api/ipfs/']) {
       expect(disallowed.some(prefix => path.startsWith(prefix))).toBe(false)
     }
   })
