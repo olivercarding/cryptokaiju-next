@@ -66,6 +66,7 @@ After minting, the owner pays shipping in ETH on `/success` and the order is sav
 
 - The server checks the payment on-chain before saving: it must be confirmed, sent to the shipping wallet (`src/lib/shipping.ts`) and sent from the ordering wallet.
 - Saving is idempotent per payment transaction, so the page can retry safely.
+- Airtable requests are kept few, because the free plan allows 1,000 a month: one when the buyer presses Pay, then one read and one write when the order is saved. Nothing is sent to Airtable while a payment is still confirming.
 - A paid order is never dropped. If the amount, token ownership or an earlier order cannot be confirmed, the order is saved with status `Needs Review` and a note explaining why.
 
 Airtable columns used: `Order Number`, `Status`, `Customer Name`, `Email`, `Phone`, `Shipping Address`, `Special Instructions`, `NFTs`, `NFT Count`, `Shipping Cost`, `Currency`, `Created At`, `NFC IDs`, `Token URIs`, and for payment details `Transaction Hash`, `Wallet Address`, `Amount Paid ETH`, `ETH Price USD`, `Review Notes`. If the payment columns are missing, the payment reference is written into `Special Instructions` instead.
@@ -75,7 +76,7 @@ Shipping rates live in `src/lib/shipping.ts` and are shared by the page and the 
 ## When a service fails
 
 - **Content (Contentful):** a failed read is an error, never "no content". Pages that are already published keep their last good copy, and a build stops instead of publishing an empty blog or Kaijudex.
-- **Health check:** `GET /api/health` reads each service once (orders table, content, marketplace, Ethereum, mint service) and answers 200 when all are fine, or 503 naming the ones that are not. The answer is reused for a minute. Point an uptime monitor at it and at the home page.
+- **Health check:** `GET /api/health` reads each service once (orders table, content, marketplace, Ethereum, mint service) and answers 200 when all are fine, or 503 naming the ones that are not. The answer is reused for a minute. The orders table is the exception: Airtable counts every request against a monthly allowance, so a healthy table is read once in six hours and a failing one once in a quarter of an hour, shared by every server instance. Point an uptime monitor at it and at the home page.
 
 ## Deployment
 

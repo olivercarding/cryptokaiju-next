@@ -7,8 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { calculateShippingUSD } from '@/lib/shipping'
 import {
   createOrder,
-  findOrderByTransaction,
-  findOrdersForNfcIds,
+  findExistingOrders,
   isOrderStoreConfigured,
 } from '@/lib/server/airtableOrders'
 import { RpcUnavailableError } from '@/lib/server/ethRpc'
@@ -59,16 +58,9 @@ export async function POST(request: NextRequest) {
 
   const reviewReasons: string[] = []
 
-  // 1. Same payment already recorded? Then this is a retry: return that order.
-  try {
-    const existing = await findOrderByTransaction(order.transactionHash)
-    if (existing) return json({ success: true, orderNumber: existing, duplicate: true }, 200)
-  } catch (error) {
-    console.error('[orders] duplicate check failed:', error instanceof Error ? error.name : 'unknown')
-    reviewReasons.push('Could not check whether this payment was already used')
-  }
-
-  // 2. Check the payment on-chain.
+  // 1. Check the payment on-chain. This comes first because the page asks
+  // again every few seconds while a payment is confirming, and those repeats
+  // should not each cost a request to the order store.
   const expectedUSD = calculateShippingUSD(order.shippingInfo.country, order.mintedNFTs.length)
   let payment
   try {
@@ -104,17 +96,22 @@ export async function POST(request: NextRequest) {
   }
   reviewReasons.push(...payment.reviewReasons)
 
-  // 3. Checks that flag an order for a person to review, but never block it.
+  // 2. One read of the order store: is this payment already on an order (then
+  // this is a retry, and the answer is that order), and do any of these NFC
+  // IDs already have one?
   const nfcIds = order.mintedNFTs.map(nft => nft.nfcId)
-  const ownership = await checkTokenOwnership(nfcIds, order.walletAddress)
-  reviewReasons.push(...ownership.reasons)
   try {
-    const earlier = await findOrdersForNfcIds(nfcIds)
-    if (earlier.length > 0) reviewReasons.push(`NFC ID already on order ${earlier.join(', ')}`)
+    const existing = await findExistingOrders(order.transactionHash, nfcIds)
+    if (existing.samePayment) return json({ success: true, orderNumber: existing.samePayment, duplicate: true }, 200)
+    if (existing.sameItems.length > 0) reviewReasons.push(`NFC ID already on order ${existing.sameItems.join(', ')}`)
   } catch (error) {
     console.error('[orders] existing-order check failed:', error instanceof Error ? error.name : 'unknown')
-    reviewReasons.push('Could not check for an earlier order for these NFC IDs')
+    reviewReasons.push('Could not check for an earlier order for this payment or these NFC IDs')
   }
+
+  // 3. A check that flags an order for a person to review, but never blocks it.
+  const ownership = await checkTokenOwnership(nfcIds, order.walletAddress)
+  reviewReasons.push(...ownership.reasons)
 
   // 4. Save.
   const orderNumber = newOrderNumber()

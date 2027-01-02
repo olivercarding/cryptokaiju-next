@@ -1,17 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  createOrdersCheck,
   DEPENDENCY_CHECKS,
   getHealthReport,
   resetHealthReport,
   runHealthChecks,
   type HealthCheck,
+  type OrdersProbe,
+  type SharedAnswer,
 } from '@/lib/server/health'
+
+// The framework's shared cache only exists inside a running server. Here it
+// is a map that lasts for one test.
+const frameworkCache = vi.hoisted(() => new Map<string, unknown>())
+vi.mock('next/cache', () => ({
+  unstable_cache:
+    <T,>(read: () => Promise<T>, key: string[]) =>
+    async () => {
+      const id = key.join('|')
+      if (!frameworkCache.has(id)) frameworkCache.set(id, await read())
+      return frameworkCache.get(id) as T
+    },
+}))
 
 const ok: HealthCheck = async () => 'ok'
 const fixedNow = () => new Date('2027-01-01T00:00:00Z')
 
 beforeEach(() => {
   resetHealthReport()
+  frameworkCache.clear()
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -159,5 +176,95 @@ describe('dependency checks', () => {
 
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }))
     await expect(DEPENDENCY_CHECKS.ethereum(signal)).rejects.toThrow()
+  })
+})
+
+describe('orders table check', () => {
+  const signal = new AbortController().signal
+  const HOUR = 60 * 60_000
+  const MINUTE = 60_000
+
+  /** A shared cache like the framework's, a clock, and a table that can be made to fail. */
+  function setup() {
+    const answers = new Map<string, OrdersProbe>()
+    const shared: SharedAnswer = async (key, read) => {
+      const id = key.join('|')
+      if (!answers.has(id)) answers.set(id, await read())
+      return answers.get(id) as OrdersProbe
+    }
+    const world = { now: 0, working: true, reads: 0 }
+    const read = async (): Promise<OrdersProbe> => {
+      world.reads++
+      return world.working ? { ok: true, status: null } : { ok: false, status: 403 }
+    }
+    // Two checks sharing one cache stand in for two server instances.
+    const first = createOrdersCheck(shared, () => world.now, read)
+    const second = createOrdersCheck(shared, () => world.now, read)
+    return { world, first, second }
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('AIRTABLE_BASE_ID', 'appBase')
+    vi.stubEnv('AIRTABLE_API_KEY', 'airtable-token')
+  })
+
+  it('reads a healthy table once in six hours, however often and wherever it is asked', async () => {
+    const { world, first, second } = setup()
+    for (let minute = 0; minute < 6 * 60; minute++) {
+      world.now = minute * MINUTE
+      expect(await first(signal)).toBe('ok')
+      expect(await second(signal)).toBe('ok')
+    }
+    expect(world.reads).toBe(1)
+    world.now = 6 * HOUR
+    await first(signal)
+    expect(world.reads).toBe(2)
+  })
+
+  it('stays under 150 reads in a 30-day month of minute-by-minute polling', async () => {
+    const { world, first } = setup()
+    for (let minute = 0; minute < 30 * 24 * 60; minute += 1) {
+      world.now = minute * MINUTE
+      await first(signal)
+    }
+    expect(world.reads).toBe(120)
+  })
+
+  it('while the table is failing, looks again once a quarter of an hour, not once a minute', async () => {
+    const { world, first, second } = setup()
+    world.working = false
+    for (let minute = 0; minute < 60; minute++) {
+      world.now = minute * MINUTE
+      await expect(first(signal)).rejects.toMatchObject({ status: 403 })
+      await expect(second(signal)).rejects.toMatchObject({ status: 403 })
+    }
+    // One read for the six-hour window, then one per quarter hour.
+    expect(world.reads).toBe(5)
+  })
+
+  it('shows a fix within a quarter of an hour', async () => {
+    const { world, first } = setup()
+    world.working = false
+    await expect(first(signal)).rejects.toBeTruthy()
+    world.working = true
+    world.now = 14 * MINUTE
+    await expect(first(signal)).rejects.toBeTruthy()
+    world.now = 15 * MINUTE
+    expect(await first(signal)).toBe('ok')
+  })
+
+  it('makes no read when the table is not set up', async () => {
+    const { world, first } = setup()
+    vi.stubEnv('AIRTABLE_API_KEY', '')
+    expect(await first(signal)).toBe('not_configured')
+    expect(world.reads).toBe(0)
+  })
+
+  it('does not put the error text in what it throws', async () => {
+    const { world, first } = setup()
+    world.working = false
+    const error = await first(signal).then(() => null, e => e as Error)
+    expect(error).not.toBeNull()
+    expect(error?.message).not.toMatch(/airtable|token|appBase/i)
   })
 })
